@@ -1,0 +1,65 @@
+# Known radio-frequency interference (RFI) bands, for flatten_viewer.py.
+#
+# Columns:  fmin(MHz)  fmax(MHz)  category  label
+# The label is the rest of the line.  fmin == fmax marks a single line.
+# Categories:  gnss, satcom, metsat, aero, terrestrial, astro
+#
+# The frequencies are the allocations or occupied bandwidths of the main
+# signals, rounded, and they are US-centric (the GBT sees these).  Real
+# emission can be narrower (a few carriers in a wide allocation) or wider
+# (out-of-band and intermodulation products).  Add your own lines in the
+# same format in a separate file and pass it with --rfi.
+#
+# fmin       fmax       category     label
+88.0         108.0      terrestrial  FM radio
+137.0        138.0      metsat       ORBCOMM/NOAA APT/Meteor
+243.0        270.0      satcom       UHF milsatcom down
+360.0        380.0      satcom       MUOS downlink
+400.15       406.0      metsat       Radiosondes/metsat
+470.0        608.0      terrestrial  UHF digital TV
+617.0        698.0      terrestrial  600 MHz LTE/5G
+698.0        806.0      terrestrial  700 MHz LTE
+806.0        894.0      terrestrial  800/850 cellular
+902.0        928.0      terrestrial  900 MHz ISM
+960.0        1215.0     aero         DME/TACAN
+1029.0       1031.0     aero         Mode S/SSR 1030
+1087.0       1093.0     aero         ADS-B 1090
+1166.22      1186.68    gnss         GPS L5/Gal E5a/BDS B2a
+1191.795     1212.255   gnss         GLONASS L3
+1196.91      1217.37    gnss         Galileo E5b/BDS B2b
+1215.0       1390.0     aero         L-band air radars
+1217.37      1237.83    gnss         GPS L2
+1242.43      1249.14    gnss         GLONASS L2
+1258.29      1278.75    gnss         BeiDou B3I
+1258.29      1299.21    gnss         Galileo E6/QZSS L6
+1400.0       1427.0     astro        Protected (HI)
+1420.406     1420.406   astro        HI 21 cm
+1525.0       1559.0     satcom       Inmarsat/Ligado MSS
+1559.052     1563.144   gnss         BeiDou B1I
+1563.144     1587.696   gnss         GPS L1/Gal E1/BDS B1C
+1597.55      1605.89    gnss         GLONASS L1
+1610.0       1618.725   satcom       Globalstar uplink
+1612.231     1612.231   astro        OH 1612
+1616.0       1626.5     satcom       Iridium
+1665.402     1665.402   astro        OH 1665
+1667.359     1667.359   astro        OH 1667
+1675.0       1695.0     metsat       GOES (GRB/HRIT/DCS)
+1698.0       1710.0     metsat       NOAA/MetOp HRPT
+1710.0       1780.0     terrestrial  AWS uplink
+1720.530     1720.530   astro        OH 1720
+1850.0       1995.0     terrestrial  PCS cellular
+2110.0       2200.0     terrestrial  AWS downlink
+2320.0       2345.0     satcom       SiriusXM
+2400.0       2483.5     terrestrial  WiFi/Bluetooth/ovens
+2483.5       2500.0     satcom       Globalstar/NavIC S
+2496.0       2690.0     terrestrial  2.5 GHz BRS/EBS (n41)
+2700.0       3000.0     aero         ASR/NEXRAD radars
+3550.0       3700.0     terrestrial  CBRS
+3700.0       3980.0     terrestrial  5G C-band
+3980.0       4200.0     satcom       C-band sat downlink
+5150.0       5895.0     terrestrial  5 GHz WiFi
+5600.0       5650.0     aero         TDWR radars
+7250.0       7750.0     satcom       X-band milsat down
+8025.0       8400.0     metsat       EESS X-band down
+10700.0      12700.0    satcom       Ku down (Starlink/DBS)
+17700.0      20200.0    satcom       Ka down (Starlink etc)

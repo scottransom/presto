@@ -1,4 +1,13 @@
 ## Development (unreleased, since v6.4.0):
+ * **New `flatten_viewer.py`**: an interactive viewer for the `.flatten` files that
+   `-flatten` writes.  It plots each channel's mean, sigma, sigma/mean and weight against
+   frequency, with a strip showing why channels were zero-weighted, and overlays known RFI
+   bands (GNSS, satellite communications, weather satellites, aircraft navigation and radar,
+   cellular/TV, and the HI and OH lines).  Zoom and pan with the keys, mouse wheel or
+   toolbar, and scale the fonts with ctrl +/- (or `--fontscale`).  Hover or click to see a
+   channel's numbers and any RFI bands it falls in.  The band list ships as
+   `presto/rfi_bands.txt`.  Use `--rfi` to add your own bands, `--cats` to choose categories
+   and `-o` to save a plot without a window.  The reader is the new `presto.flatten` module.
 
 ## Version 6.4.0:
  * **Bandpass flattening with `-flatten`** in `prepdata`, `prepsubband`, `mpiprepsubband`,

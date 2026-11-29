@@ -72,7 +72,8 @@ inside `pixi run bash`; reconfigure with `-Db_sanitize=none` afterwards. The tes
 sifter in `bin/coherent_sift.py`), `tests/test_accel_gather.py` (every SIMD version of
 accelsearch's harmonic-sum gather, via the uninstalled `accel_gather_test`, against the
 scalar loop), `tests/test_polycos.py` (the polyco reader, plus one tempo2 polyco run for
-MeerKAT), the fftfit suite in
+MeerKAT), `tests/test_flatten_viewer.py` (the `.flatten` reader, RFI band list and
+`bin/flatten_viewer.py` on a synthetic file), the fftfit suite in
 `python/fftfit_src/` (needs `hypothesis`), and `tests/test_presto_python.py`. Add a new test
 to that list when you add it.
 
