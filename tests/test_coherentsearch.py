@@ -152,6 +152,22 @@ def test_chunk_starts(fft, search_meta):
     assert got == m["chunk_starts"]
 
 
+def test_band_grid(search_meta):
+    """The full search's base grid starts below lofreq exactly where the oracle says,
+    so that every decimation covers the band from lofreq."""
+    m = search_meta
+    r_lo = cs.base_grid_start(m["r_band"], m["r_hi"], PARAMS)
+    assert r_lo == m["r_lo"]
+    assert r_lo <= m["r_band"] / PARAMS.maxdecim
+    assert m["total"] == int(np.floor((m["r_hi"] - r_lo) / m["lodr"])) + 1
+
+
+def _assert_in_band(m: dict, k: int, t: int) -> None:
+    """A reported (decimation k, global trial t) must be one the band mask scores."""
+    rf = m["r_lo"] + t * m["lodr"]
+    assert cs.scored(m["r_band"], m["r_hi"], m["r_lo"], m["lodr"], k, rf), (k, t)
+
+
 def test_raw_candidates(fft, search_meta):
     """Recompute the metric of every raw (threshold 6) candidate of the full search.
 
@@ -172,6 +188,7 @@ def test_raw_candidates(fft, search_meta):
         assert PARAMS.nharms // k == nharm
         t = int(round((r / k - r_lo) / lodr))
         assert abs(r - k * (r_lo + t * lodr)) < 1e-9 * r
+        _assert_in_band(m, k, t)
         c = int(np.searchsorted(starts, t, side="right")) - 1
         t0, t1 = int(starts[c]), int(starts[c + 1])
         if (c, k) not in cache:
@@ -310,6 +327,7 @@ def test_c_full_search(tmp_path, search_meta):
             k = PARAMS.nharms // int(h)
             t = int(round((r / k - r_lo) / lodr))
             assert abs(r - k * (r_lo + t * lodr)) <= 1e-12 * r
+            _assert_in_band(search_meta, k, t)
             out[(t, int(h))] = m
         return out
 
@@ -483,6 +501,57 @@ def test_c_rewrite(tmp_path):
     assert "Replotting 1 candidates" in res.stdout, res.stdout
     assert len((tmp_path / "known.cohout").read_text().splitlines()) == 3
     assert (tmp_path / "known_cohout.ps").is_file()
+
+
+def test_c_slow_end(tmp_path):
+    """Every decimation covers [lofreq, maxdecim*lofreq).  Before 2026-12 decimation
+    k started at k*lofreq, so below maxdecim*lofreq only the shallow folds ran, and
+    those carry no wide boxcars (the ladder-pruned bank): a broad slow pulse lost
+    ~20-40% of its S/N.  A 20%-FWHM Gaussian pulse at 0.12 Hz, just above lofreq =
+    0.1, must score what it scores with lofreq = 0.01 (where every decimation ran
+    even before), and on a decimated fold (CoherentSearch.jl's test_search.jl has the
+    same pin; there the old code scored 12.70 at k = 1 against 20.29)."""
+    exe = _cs_dump().parent / "coherentsearch"
+    T, dt = 2000.0, 0.01
+    n = int(round(T / dt))
+    f0, fwhm = 0.12, 0.20
+    rng = np.random.default_rng(20261202)
+    amps = (rng.standard_normal(n // 2) + 1j * rng.standard_normal(n // 2)) / np.sqrt(2)
+    amps[0] = 0.0
+    h = np.arange(1, 61)
+    amps[np.rint(h * f0 * T).astype(int)] += (
+        12.0 * np.exp(-((np.pi * h * fwhm) ** 2) / (4 * np.log(2))) * np.exp(0.7j * h)
+    )
+    amps.astype(np.complex64).tofile(tmp_path / "slow.fft")
+    (tmp_path / "slow.inf").write_text(
+        " Data file name without suffix          =  slow\n"
+        " Telescope used                         =  None (Artificial Data Set)\n"
+        f" Number of bins in the time series      =  {n}\n"
+        f" Width of each time series bin (sec)    =  {dt}\n"
+        " Any breaks in the data? (1 yes, 0 no)  =  0\n"
+        " Data analyzed by                       =  test_coherentsearch.py\n"
+        " Any additional notes:\n"
+        "    White noise plus a broad Gaussian pulse at 0.12 Hz.\n"
+    )
+
+    def best(lofreq: str) -> list[str]:
+        subprocess.run(
+            [str(exe), "-noprogress", "-noharmremove", "-lofreq", lofreq,
+             "-hifreq", "0.5", "slow.fft"],
+            cwd=tmp_path, check=True, capture_output=True, text=True,
+        )
+        rows = [
+            ln.split()
+            for ln in (tmp_path / "slow.cohout").read_text().splitlines()
+            if not ln.startswith("#") and abs(float(ln.split()[2]) - f0) < 1e-3
+        ]
+        assert rows, lofreq
+        return max(rows, key=lambda r: float(r[1]))
+
+    edge, ref = best("0.1"), best("0.01")
+    assert float(ref[1]) > 10, ref  # a real detection
+    assert float(edge[1]) >= 0.99 * float(ref[1]), (edge, ref)
+    assert int(edge[4]) <= 30, edge  # a decimated fold; k = 1 tops out at 5% duty
 
 
 def test_c_remove_periodic(tmp_path):

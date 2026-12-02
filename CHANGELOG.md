@@ -1,4 +1,17 @@
 ## Development (unreleased, since v6.4.0):
+ * **`coherentsearch`: every decimation now covers the whole band from `-lofreq`** (a fix
+   ported from CoherentSearch.jl, found by the referee of its paper).  Decimation k folds at
+   k times each trial fundamental, so it used to start at k·lofreq, and below
+   maxdecim·lofreq only the shallow folds ran.  Those carry no wide boxcars (the pruned
+   width bank leaves them to the deepest fold), so a broad slow pulse lost S/N there: a
+   20%-duty pulse at 0.12 Hz with the default `-lofreq 0.1` scored 12.1 instead of 17.8.
+   The fundamentals now extend down to lofreq/maxdecim, and the decimated folds of those
+   extra trials report only frequencies inside the band.  Results above maxdecim·lofreq are
+   unchanged, and the extra work is under 0.2% for a typical band.  A narrow band far from
+   zero (hifreq < maxdecim·lofreq) costs more, at most about 1.45x the trials at
+   `-maxdecim 6`.  Candidates match CoherentSearch.jl exactly on the injections and real
+   data tried.  The test fixtures were regenerated (and the raw-candidate one now leaves out
+   the comb filter, as `cs_dump` does).
  * **New `flatten_viewer.py`**: an interactive viewer for the `.flatten` files that
    `-flatten` writes.  It plots each channel's mean, sigma, sigma/mean and weight against
    frequency, with a strip showing why channels were zero-weighted, and overlays known RFI

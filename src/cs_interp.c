@@ -74,7 +74,7 @@ void cs_free_fft(cs_fft *fft)
 /* The trial step as an exact small rational pnum/q (Julia's
  * rationalize(Int, lodr; tol=1e-13) followed by the same sanity checks), via
  * continued-fraction convergents.  Returns 0 if there is none. */
-static int trial_grid_rational(double lodr, long long *pnum, long long *q)
+int cs_trial_grid_rational(double lodr, long long *pnum, long long *q)
 {
     if (!(lodr > 0.0))
         return 0;
@@ -193,7 +193,7 @@ cs_hplan *cs_build_plans(const cs_params *p, double r_lo)
     const int m = p->m, m2 = p->m / 2;
     const double lodr = cs_lodr(p);
     long long pnum = 0, q = 0;
-    int rational = trial_grid_rational(lodr, &pnum, &q);
+    int rational = cs_trial_grid_rational(lodr, &pnum, &q);
     cs_hplan *plans = calloc(p->nharms, sizeof(cs_hplan));
     for (int h = 1; h <= p->nharms; h++) {
         cs_hplan *hp = plans + h - 1;

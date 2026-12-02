@@ -8,7 +8,7 @@
 .\" Remove a pair to hand-edit that section instead.
 .\"
 .\" cligPart TITLE
-.TH "coherentsearch" 1 "16Nov26" "pyCLIG-manuals" "Programmer's Manual"
+.TH "coherentsearch" 1 "02Dec26" "pyCLIG-manuals" "Programmer's Manual"
 .\" cligPart TITLE end
 
 .\" cligPart NAME
@@ -186,7 +186,13 @@ bins, is folded with
 harmonics.  Harmonic decimation then re-uses the same amplitudes to fold
 every k-th harmonic
 .RB ( "k = 2 .. -maxdecim" )
-at k times each fundamental, almost for free.  The profile S/N is
+at k times each fundamental, almost for free.  Every fold covers the
+band from
+.B -lofreq
+upward: the fundamentals are extended down to
+.BR -lofreq / -maxdecim ,
+and the decimated folds of those extra trials report only frequencies
+inside the band.  The profile S/N is
 normalised by a noise scale computed from the number of harmonics
 summed, which assumes Fourier powers of mean 1.  A check on 10000 bins
 warns if the data disagree by more than 10%, and stops with an error if

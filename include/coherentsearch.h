@@ -271,15 +271,43 @@ typedef struct {
 void cs_candlist_push(cs_candlist *l, cs_cand c);
 void cs_candlist_free(cs_candlist *l);
 
-/* The searched band, in global trials. */
+/* The searched band, in global trials.
+ *
+ * Every rung of the decimation ladder covers [lofreq, hifreq].  Rung k folds at
+ * k*rf for each base trial rf, so the base grid starts below lofreq, at about
+ * lofreq/maxdecim, and each rung scores a base trial rf only if cs_scored()
+ * says so: rf >= rbase (the ordinary search), or rfloor <= k*rf <= rceil (the
+ * fill-in from below lofreq).  Before this, rung k started at k*lofreq, and the
+ * ladder-pruned width bank lost the wide boxcars for broad pulses below
+ * maxdecim*lofreq.  Without a ladder the mask scores everything. */
 typedef struct {
-    double r_lo, r_hi;       /* Fourier bins: trial 0 is at r_lo */
+    double r_lo, r_hi;       /* Fourier bins: trial 0 is at r_lo (<= r_band) */
+    double r_band;           /* lofreq*T (or lobin): the band's lower edge */
+    double rbase, rfloor, rceil;   /* the mask; see cs_scored() */
     long long total;         /* trials, r_lo + t*lodr for t = 0..total-1 */
 } cs_band;
 
-/* r_lo = lofreq*T unless lobin >= 0 is given; r_hi = hifreq*T. */
+/* CoherentSearch.jl's DIRECT_GROUP_V.  The base grid's shift below lofreq is a
+ * multiple of lcm(this, q) trials, so every trial at or above lofreq keeps
+ * Julia's interpolation residue and group anchoring.  Fixed at 32 to match
+ * Julia whatever CS_GROUP_V this build uses (the C results do not depend on
+ * CS_GROUP_V). */
+#define CS_BASE_ALIGN_V 32
+
+/* r_band = lofreq*T unless lobin >= 0 is given; r_hi = hifreq*T; r_lo, the
+ * base grid's start, is r_band shifted down to r_band/maxdecim (CoherentSearch.jl's
+ * base_grid_start). */
 cs_band cs_make_band(const cs_fft *fft, const cs_params *p, double lofreq,
                      double hifreq, int lobin);
+
+/* Whether rung k scores base trial rf (Fourier bins; CoherentSearch.jl's BandMask). */
+static inline int cs_scored(const cs_band *b, int k, double rf)
+{
+    return rf >= b->rbase || (b->rfloor <= k * rf && k * rf <= b->rceil);
+}
+
+/* The trial step as an exact small rational pnum/q; 0 if there is none. */
+int cs_trial_grid_rational(double lodr, long long *pnum, long long *q);
 
 /* First trial of every chunk: the nprof grid plus a split wherever any
  * harmonic starts or stops fitting.  Returns a malloc'd array. */

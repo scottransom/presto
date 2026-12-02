@@ -154,15 +154,19 @@ function search_case(ft)
     decims = decimation_set(NHARMS, MAXDECIM)
     params = SearchParams(nharms=NHARMS, m=M, hidr=HIDR, decimations=decims)
     lodr = HIDR / NHARMS
-    r_lo = LOFREQ * ft.T
+    # The base grid starts below lofreq so that every decimation covers the
+    # band from lofreq (`base_grid_start`); `r_band` is the band's lower edge.
+    r_band = LOFREQ * ft.T
     r_hi = HIFREQ * ft.T
+    r_lo = CS.base_grid_start(r_band, r_hi, lodr, params)
     total = max(0, floor(Int, (r_hi - r_lo) / lodr) + 1)
     cstarts = CS.chunk_starts(CS.build_direct_plans(params, r_lo), ft, params, total,
                               BLOCKSIZE)
     # Raw (uncollapsed) candidates at a lower threshold, to pin the trials the
     # gate lets through, then the CLI's own default output.
     raw = search(ft, params; lofreq=LOFREQ, hifreq=HIFREQ, threshold=6.0,
-                 blocksize=BLOCKSIZE, remove=false, harm_remove=false, wisdom=false)
+                 blocksize=BLOCKSIZE, remove=false, harm_remove=false,
+                 periodic_remove=false, wisdom=false)
     sort!(raw; by=c -> (c.r, c.nharm))
     open(joinpath(dir, "raw_cands_thresh6.txt"), "w") do io
         println(io, "# r(bins)  freq(Hz)  metric  nharm  -- uncollapsed, threshold 6")
@@ -170,7 +174,8 @@ function search_case(ft)
             @printf(io, "%.17g %.17g %.17g %d\n", c.r, c.freq, c.metric, c.nharm)
         end
     end
-    meta = Dict{String,Any}("total" => total, "r_lo" => r_lo, "r_hi" => r_hi,
+    meta = Dict{String,Any}("total" => total, "r_lo" => r_lo, "r_band" => r_band,
+                            "r_hi" => r_hi,
                             "lodr" => lodr, "blocksize" => BLOCKSIZE,
                             "chunk_starts" => cstarts, "n_raw_thresh6" => length(raw))
     open(joinpath(dir, "meta.toml"), "w") do io

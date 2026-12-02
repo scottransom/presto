@@ -29,15 +29,76 @@ void cs_candlist_free(cs_candlist *l)
     l->n = l->cap = 0;
 }
 
+static long long gcd_ll(long long a, long long b)
+{
+    while (b) {
+        long long t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+/* Where the base grid starts (CoherentSearch.jl's base_grid_start): r_band
+ * shifted down by a whole number of trials, at least enough to reach
+ * r_band/maxdecim, rounded up to a multiple of lcm(CS_BASE_ALIGN_V, q) so the
+ * trials at or above r_band are exactly Julia's.  The rounded shift is dropped
+ * for the exact minimum if it would reach zero. */
+static double base_grid_start(double r_band, double r_hi, const cs_params *p)
+{
+    const double lodr = cs_lodr(p);
+    int kmax = 1;
+    for (int i = 0; i < p->ndecim; i++)
+        if (p->decims[i] > kmax)
+            kmax = p->decims[i];
+    if (!(kmax > 1 && r_hi > r_band && r_band > 0))
+        return r_band;
+    long long nmin = (long long) ceil(r_band * (1.0 - 1.0 / kmax) / lodr - 1e-9);
+    if (nmin <= 0)
+        return r_band;
+    long long pnum, q, L = CS_BASE_ALIGN_V;
+    if (cs_trial_grid_rational(lodr, &pnum, &q))
+        L = L / gcd_ll(L, q) * q;
+    long long nshift = (nmin + L - 1) / L * L;
+    if (!(nshift * lodr < r_band))
+        nshift = nmin;
+    return r_band - nshift * lodr;
+}
+
 cs_band cs_make_band(const cs_fft *fft, const cs_params *p, double lofreq,
                      double hifreq, int lobin)
 {
     cs_band b;
-    b.r_lo = lobin >= 0 ? (double) lobin : lofreq * fft->T;
+    const double lodr = cs_lodr(p);
+    b.r_band = lobin >= 0 ? (double) lobin : lofreq * fft->T;
     b.r_hi = hifreq * fft->T;
-    long long total = (long long) floor((b.r_hi - b.r_lo) / cs_lodr(p)) + 1;
+    b.r_lo = base_grid_start(b.r_band, b.r_hi, p);
+    if (b.r_lo < b.r_band) {
+        /* A quarter step of slack: the trial that sat at r_band now sits at
+         * r_lo + nshift*lodr, which can round a hair below it. */
+        b.rbase = b.rfloor = b.r_band - lodr / 4;
+        b.rceil = b.r_hi + lodr / 4;
+    } else {
+        b.rbase = b.rfloor = -INFINITY;
+        b.rceil = INFINITY;
+    }
+    long long total = (long long) floor((b.r_hi - b.r_lo) / lodr) + 1;
     b.total = total > 0 ? total : 0;
     return b;
+}
+
+/* Whether any rung scores a trial in [ra, rb], the base trials of one chunk
+ * (CoherentSearch.jl's chunk_needed).  Chunks that none does are skipped. */
+static int chunk_needed(const cs_band *b, const cs_params *p, double ra, double rb)
+{
+    if (rb >= b->rbase)
+        return 1;
+    for (int i = 0; i < p->ndecim; i++) {
+        const int k = p->decims[i];
+        if (k * rb >= b->rfloor && k * ra <= b->rceil)
+            return 1;
+    }
+    return 0;
 }
 
 /* --- chunk boundaries ------------------------------------------------------ */
@@ -164,18 +225,18 @@ void cs_searcher_free(cs_searcher *s)
 /* One chunk: fill, transform and score every decimation, appending the
  * trials above threshold to out. */
 static void search_chunk(cs_workspace *ws, const cs_hplan *plans, const cs_fft *fft,
-                         const cs_params *p, double r_lo, long long i0, int n,
+                         const cs_params *p, const cs_band *band, long long i0, int n,
                          double threshold, cs_candlist *out)
 {
     const double lodr = cs_lodr(p);
-    const double rstart = r_lo + i0 * lodr;
+    const double rstart = band->r_lo + i0 * lodr;
     cs_fill_chunk(ws, plans, fft, p, i0, n);
     for (int di = 0; di < ws->ndecim; di++) {
         cs_decim *d = ws->d + di;
         cs_prepare_decim(ws, d, fft, p, rstart, n, p->sigma_measured);
         cs_score_decim(d, p->sigma_measured ? d->sigma_measured : d->sigma_analytic);
         for (int j = 0; j < d->nvalid; j++) {
-            if (d->mvals[j] > threshold) {
+            if (d->mvals[j] > threshold && cs_scored(band, d->k, rstart + j * lodr)) {
                 cs_cand cand;
                 cand.r = d->k == 1 ? rstart + j * lodr : d->k * (rstart + j * lodr);
                 cand.freq = cand.r / fft->T;
@@ -219,7 +280,10 @@ void cs_search(cs_searcher *s, const cs_fft *fft, const cs_band *band, double th
         for (long long c = tid; c < nchunks; c += nt) {
             const long long i0 = starts[c];
             const int n = (int) ((c < nchunks - 1 ? starts[c + 1] : band->total) - i0);
-            search_chunk(ws, plans, fft, p, band->r_lo, i0, n, threshold, found + c);
+            /* Below lofreq, a chunk that no rung scores is skipped. */
+            if (chunk_needed(band, p, band->r_lo + i0 * cs_lodr(p),
+                             band->r_lo + (i0 + n - 1) * cs_lodr(p)))
+                search_chunk(ws, plans, fft, p, band, i0, n, threshold, found + c);
             long long ndone;
 #ifdef _OPENMP
 #pragma omp atomic capture

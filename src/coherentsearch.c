@@ -197,7 +197,7 @@ int main(int argc, char *argv[])
         printf("  %d CPU core(s)\n", srch->nthreads);
         printf("  S/N threshold of %g\n", p.threshold);
         printf("  %d harmonics\n", p.nharms);
-        printf("  f = %.3f to %.3f Hz for fundamental\n", band.r_lo / fft.T, band.r_hi / fft.T);
+        printf("  f = %.3f to %.3f Hz for fundamental\n", band.r_band / fft.T, band.r_hi / fft.T);
         printf("  k = 1..%d decimation factors\n", p.decims[p.ndecim - 1]);
         if (p.sigma_measured)
             printf("  Measuring chunk sigmas\n");
@@ -211,6 +211,10 @@ int main(int argc, char *argv[])
                    : "with FFTW_ESTIMATE (no matching wisdom: run makewisdom)");
             printf("  %lld trials in %lld chunks of <= %d over r = %.1f .. %.1f bins\n",
                    band.total, nchunks, nprof, band.r_lo, band.r_hi);
+            if (band.r_lo < band.r_band)
+                printf("  base grid starts %.1f bins below lofreq, so every decimation "
+                       "covers the band from %.4f Hz\n", band.r_band - band.r_lo,
+                       band.r_band / fft.T);
             if (plans[0].P == 0)
                 printf("  NOTE: -hidr %g gives no small rational trial step; "
                        "weights are computed per trial (slower)\n", p.hidr);

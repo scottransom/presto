@@ -11,8 +11,12 @@ The conventions it pins down, which are easy to get wrong in a port:
 
 * **Trial grid.**  Global trial ``t`` sits at fundamental Fourier frequency
   ``r_t = r_lo + t * lodr``, with ``lodr = hidr / nharms`` held as an exact rational
-  ``pnum / q``.  Harmonic ``h`` is at ``h * r_t``, split into an integer bin and a
-  fractional offset with exact integer arithmetic (``_harmonic_bin``).
+  ``pnum / q``.  In a full search ``r_lo`` is NOT ``lofreq * T``: it sits about
+  ``lofreq * T / maxdecim`` (``base_grid_start``), and decimation ``k`` scores a trial
+  below ``lofreq`` only where ``k * r_t`` lands in ``[lofreq, hifreq] * T``
+  (``scored``), so that every decimation covers the band from ``lofreq``.  Harmonic
+  ``h`` is at ``h * r_t``, split into an integer bin and a fractional offset with
+  exact integer arithmetic (``_harmonic_bin``).
 * **Interpolation** (Eqn. 30 of Ransom, Eikerenberry & Middleditch 2002, truncated to
   ``m`` bins): the ``m`` bins ``floor(h r) + j`` for ``j = 1 - m/2 ... m/2`` are summed
   with real weights ``1 / (dr - j)`` and multiplied by ``conj(sin(pi dr) e^{i pi dr}) /
@@ -412,6 +416,46 @@ def chunk_starts(
         b = _first(hi_ok, total, want=False)
         starts.update(x for x in (a, b) if 0 < x < total)
     return sorted(starts)
+
+
+ALIGN_V = 32  # CoherentSearch.jl DIRECT_GROUP_V
+
+
+def base_grid_start(r_band: float, r_hi: float, params: Params) -> float:
+    """Where a full search's base trial grid starts, below the band edge ``r_band``.
+
+    Decimation ``k`` reports ``k * r_t``, so for it to cover the band from ``r_band``
+    the base grid must reach ``r_band / maxdecim``.  The shift is a whole number of
+    trials, at least that, rounded up to a multiple of ``lcm(32, q)`` so the trials
+    at or above ``r_band`` keep their interpolation phase and group anchoring; it
+    falls back to the exact minimum if the rounded shift would reach zero.  The
+    arithmetic is CoherentSearch.jl's ``base_grid_start``, operation for operation.
+    """
+    kmax = max(params.decimations)
+    if not (kmax > 1 and r_hi > r_band and r_band > 0):
+        return r_band
+    lodr = params.lodr
+    nmin = int(np.ceil(r_band * (1 - 1 / kmax) / lodr - 1e-9))
+    if nmin <= 0:
+        return r_band
+    L = np.lcm(ALIGN_V, params.lodr_frac.denominator)
+    nshift = -(-nmin // L) * L
+    if not nshift * lodr < r_band:
+        nshift = nmin
+    return r_band - nshift * lodr
+
+
+def scored(r_band: float, r_hi: float, r_lo: float, lodr: float, k: int, rf: float) -> bool:
+    """Whether decimation ``k`` scores base trial ``rf`` (CoherentSearch.jl's BandMask).
+
+    Trials at or above the band edge always count; below it, only where ``k * rf`` lands
+    inside the band.  A quarter-step of slack absorbs rounding in ``r_lo + t * lodr``.
+    Without a shift (``r_lo == r_band``) everything counts.
+    """
+    if r_lo >= r_band:
+        return True
+    edge = r_band - lodr / 4
+    return rf >= edge or edge <= k * rf <= r_hi + lodr / 4
 
 
 def _first(pred, total: int, want: bool) -> int:

@@ -19,8 +19,11 @@ ordinary `pixi run test` on every push.
 
 All of them use the `coherent_search` CLI defaults: `nharms = 60`, `m = 16`, `hidr = 0.5`,
 `maxdecim = 6` (decimations k = 1–6), `lofreq = 0.1`, `hifreq = 125`, analytic σ,
-`blocksize = 2048` and threshold 8. The global trial grid starts at `r_lo = 0.1 T` and steps by
-`lodr = hidr/nharms = 1/120` bin.
+`blocksize = 2048` and threshold 8. The trial grid steps by `lodr = hidr/nharms = 1/120` bin.
+For the four chunks it starts at `r_lo = 0.1 T`. A full search starts it lower, at
+`r_lo ≈ 0.1 T / maxdecim` (`base_grid_start` in `cs_oracle.py`), so that every decimation
+covers the band from `lofreq`; decimation k scores a trial below `lofreq` only where
+`k · r` falls inside the band.
 
 **Four fixed chunks** of 160 trials, each in its own directory. Each one starts off a 32-trial
 group boundary, so the interpolator's masked end groups are exercised:
@@ -49,10 +52,11 @@ Each chunk directory holds:
 All binary files are raw little-endian with no header.
 
 **One full search**, in `fixtures/search/`:
-- `meta.toml`: the trial count and the 295 `chunk_starts`. These are the 2048-trial grid plus a
-  forced split wherever a harmonic starts or stops fitting.
+- `meta.toml`: the band (`r_band = 0.1 T`, the shifted `r_lo`, `r_hi`), the trial count and
+  the 305 `chunk_starts`. These are the 2048-trial grid plus a forced split wherever a
+  harmonic starts or stops fitting.
 - `raw_cands_thresh6.txt`: all 1095 trials above threshold 6 across every decimation, before
-  any collapsing (`r`, frequency, metric, `nharm`).
+  any collapsing, the comb filter included (`r`, frequency, metric, `nharm`).
 - `default.cohout`: the CLI's output with every default. It holds the two pulsars, S/N 17.95
   (k = 2) and 11.60 (k = 3).
 
