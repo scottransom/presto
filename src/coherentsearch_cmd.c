@@ -71,7 +71,7 @@ static Cmdline cmd = {
     /* drtolP = */ 1,
     /* drtol = */ 1.0,
     /* drtolC = */ 1,
-    /***** -numharm: Highest harmonic number when collapsing harmonically related candidates */
+    /***** -numharm: Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns) */
     /* numharmP = */ 1,
     /* numharm = */ 16,
     /* numharmC = */ 1,
@@ -453,7 +453,7 @@ void showOptionValues(void)
         }
     }
 
-    /***** -numharm: Highest harmonic number when collapsing harmonically related candidates */
+    /***** -numharm: Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns) */
     if (!cmd.numharmP) {
         printf("-numharm not found.\n");
     } else {
@@ -608,7 +608,7 @@ void usage(void)
     fputs("            -drtol: Fourier-bin tolerance for collapsing near-identical candidates\n", stderr);
     fputs("                    1 double value between 0.0 and oo\n", stderr);
     fputs("                    default: `1.0'\n", stderr);
-    fputs("          -numharm: Highest harmonic number when collapsing harmonically related candidates\n", stderr);
+    fputs("          -numharm: Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns)\n", stderr);
     fputs("                    1 int value between 1 and 1024\n", stderr);
     fputs("                    default: `16'\n", stderr);
     fputs("         -noremove: Do not collapse near-identical candidates\n", stderr);
@@ -628,7 +628,7 @@ void usage(void)
     fputs("          -verbose: Report the trial grid and chunking before searching\n", stderr);
     fputs("            infile: Input '.fft' file(s), each with a matching '.inf' file.  They should be normalised (e.g. by rednoise) so that Fourier powers have mean 1\n", stderr);
     fputs("                    0...16384 values\n", stderr);
-    fputs("  CLI code generated: 02Dec26\n", stderr);
+    fputs("  CLI code generated: 05Dec26\n", stderr);
     fputs("  ", stderr);
     exit(EXIT_FAILURE);
 }

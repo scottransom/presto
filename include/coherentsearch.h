@@ -341,9 +341,14 @@ void cs_search(cs_searcher *s, const cs_fft *fft, const cs_band *band, double th
 /* Collapse runs of candidates within dr_tol bins of each other to the
  * strongest; leaves the list sorted by frequency. */
 void cs_remove_duplicates(cs_candlist *l, double dr_tol);
-/* Drop candidates harmonically related (ratios n/m, m,n <= numharm, within
- * tol bins) to a stronger one; leaves the list sorted by frequency. */
+/* Drop candidates harmonically related (ratios n/m, m,n <= N, within tol
+ * bins) to a stronger one; leaves the list sorted by frequency.  N is
+ * cs_harm_numharm(lo, numharm) = min(numharm, floor(sqrt(lo))) for the lower
+ * of the two Fourier frequencies lo (bins, i.e. turns): at low turn counts a
+ * larger N merges unrelated candidates by chance. */
 void cs_remove_harmonics(cs_candlist *l, int numharm, double tol);
+int cs_harm_numharm(double r, int numharm);
+#define CS_HARM_TOL 0.25
 /* Drop candidates whose refolded profile (cs_candidate_profile's harmonics)
  * is dominated by one high harmonic: its strongest harmonic is number minharm
  * or above and has more than ratio times the power of the strongest of

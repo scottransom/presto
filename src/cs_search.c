@@ -394,16 +394,36 @@ void cs_remove_duplicates(cs_candlist *l, double dr_tol)
     stable_sort(l, cmp_freq);
 }
 
+int cs_harm_numharm(double r, int numharm)
+{
+    long fl = r > 0.0 ? (long) floor(r) : 0;
+    long N = (long) floor(sqrt((double) fl));
+    while (N * N > fl)          /* exact integer sqrt, as Julia's isqrt */
+        N--;
+    while ((N + 1) * (N + 1) <= fl)
+        N++;
+    if (N > numharm)
+        N = numharm;
+    return N < 1 ? 1 : (int) N;
+}
+
 /* Whether r1 and r2 are harmonics of a common fundamental: hi/lo ~ n/m with
- * 1 <= m, n <= numharm, holding hi to tol bins on the shared comb. */
+ * 1 <= m, n <= N = cs_harm_numharm(lo, numharm) = min(numharm, floor(sqrt(lo))),
+ * holding hi to tol bins on the shared comb.  Two UNRELATED frequencies pass by
+ * chance with probability ~0.19 N^2 tol / lo; the sqrt(lo) cap with tol =
+ * CS_HARM_TOL (0.25) keeps that near 3% at every turn count, where the old
+ * N = numharm, tol = 1 rule reached 36% at 100 turns and 76% at 20.  Genuine
+ * family members sit within ~0.13 bins.  CoherentSearch.jl's
+ * _harmonically_related. */
 static int harmonically_related(double r1, double r2, int numharm, double tol)
 {
     double lo = r1 < r2 ? r1 : r2, hi = r1 < r2 ? r2 : r1;
     if (!(lo > 0.0))
         return 0;
-    for (int m = 1; m <= numharm; m++) {
+    const int N = cs_harm_numharm(lo, numharm);
+    for (int m = 1; m <= N; m++) {
         double n = nearbyint(m * hi / lo);      /* round half to even, as Julia */
-        if (n < 1 || n > numharm)
+        if (n < 1 || n > N)
             continue;
         if (fabs(m * hi - n * lo) <= tol * m)
             return 1;

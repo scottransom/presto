@@ -238,7 +238,7 @@ int main(int argc, char *argv[])
             nleft = cands.n;
         }
         if (!cmd->noharmremoveP) {
-            cs_remove_harmonics(&cands, cmd->numharm, 1.0);
+            cs_remove_harmonics(&cands, cmd->numharm, CS_HARM_TOL);
             nharm = nleft - cands.n;
             nleft = cands.n;
         }
@@ -255,7 +255,7 @@ int main(int argc, char *argv[])
             if (strcmp(outnm, refnm) != 0 && access(refnm, R_OK) == 0) {
                 cs_candlist ref = { 0 };
                 cs_read_cohout(refnm, fft.T, LONG_MAX, &ref);
-                ndeepharm = cs_remove_harmonics_of(&cands, &ref, cmd->numharm, 1.0);
+                ndeepharm = cs_remove_harmonics_of(&cands, &ref, cmd->numharm, CS_HARM_TOL);
                 cs_candlist_free(&ref);
             }
             free(outnm);

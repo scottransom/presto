@@ -1,4 +1,17 @@
 ## Development (unreleased, since v6.4.0):
+ * **`coherentsearch`: harmonic removal no longer merges unrelated slow candidates** (ported
+   from CoherentSearch.jl, found while testing slow pulsars for its paper's referee).  Two
+   candidates counted as one family if one was within 1 Fourier bin of an n/m multiple of
+   the other, for any n, m up to `-numharm` (16).  At low turn counts (i.e. small Fourier
+   bin r) those windows cover much of the band, so unrelated frequencies matched by chance:
+   about 4% of random pairs at 1000 turns, 20% at 200, 36% at 100, and 76% at 20.  Real
+   slow pulsars were removed as "harmonics" of stronger, unrelated candidates.  The
+   tolerance is now 0.25 bins and n, m are capped at sqrt(r) of the lower candidate, which
+   holds chance matches near 3% at every turn count.  Genuine harmonics of injected pulsars
+   sit within about 0.13 bins of the exact multiple.  The cost is that a high-order
+   harmonic of a slow pulsar (say 5f at 20 turns) is now reported as its own candidate.
+   The `-deep` sift against the default search uses the same rule.  Results for fast
+   pulsars (thousands of turns or more) are essentially unchanged.
  * **`coherentsearch`: every decimation now covers the whole band from `-lofreq`** (a fix
    ported from CoherentSearch.jl, found by the referee of its paper).  Decimation k folds at
    k times each trial fundamental, so it used to start at k·lofreq, and below

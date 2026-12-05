@@ -1,5 +1,5 @@
 cases = ["low", "slowpsr", "fastpsr", "nyqedge"]
-coherentsearch_jl = "v1.0.0-6-g9951db6"
+coherentsearch_jl = "v1.0.0-10-gc49f3c9"
 fftw = "3.3.11"
 hidr = 0.5
 hifreq = 125.0

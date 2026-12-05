@@ -60,7 +60,7 @@ typedef struct s_Cmdline {
   int drtolP;
   double drtol;
   int drtolC;
-  /***** -numharm: Highest harmonic number when collapsing harmonically related candidates */
+  /***** -numharm: Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns) */
   int numharmP;
   int numharm;
   int numharmC;

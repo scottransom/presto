@@ -35,7 +35,7 @@ Int -ncands  ncands     {Maximum number of candidates to report} \
 	-r 1 oo  -d 100
 Double -drtol drtol     {Fourier-bin tolerance for collapsing near-identical candidates} \
 	-r 0.0 oo  -d 1.0
-Int -numharm numharm    {Highest harmonic number when collapsing harmonically related candidates} \
+Int -numharm numharm    {Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns)} \
 	-r 1 1024  -d 16
 Flag -noremove noremove {Do not collapse near-identical candidates}
 Flag -noharmremove noharmremove {Do not collapse harmonically related candidates}

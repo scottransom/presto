@@ -8,7 +8,7 @@
 .\" Remove a pair to hand-edit that section instead.
 .\"
 .\" cligPart TITLE
-.TH "coherentsearch" 1 "02Dec26" "pyCLIG-manuals" "Programmer's Manual"
+.TH "coherentsearch" 1 "05Dec26" "pyCLIG-manuals" "Programmer's Manual"
 .\" cligPart TITLE end
 
 .\" cligPart NAME
@@ -121,7 +121,7 @@ Fourier-bin tolerance for collapsing near-identical candidates,
 .br
 Default: `1.0'
 .IP -numharm
-Highest harmonic number when collapsing harmonically related candidates,
+Highest harmonic number when collapsing harmonically related candidates (capped at sqrt(r) of the lower candidate, i.e. its number of turns),
 .br
 1 Int value between 1 and 1024.
 .br
