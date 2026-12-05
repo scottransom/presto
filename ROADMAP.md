@@ -792,6 +792,37 @@ dependency (Highway), and C++ in the build for the first time.
 
 ## Other open items
 
+### Harmonic removal at low Fourier frequency (added 2026-12-05)
+
+`coherentsearch` (2c32a49) and `accelsearch`'s `eliminate_harmonics` now use one rule:
+`hi/lo ~ n/m` within `tol` bins on the shared comb (`|m*hi - n*lo| <= tol*m`), with n, m
+capped at `min(16, floor(sqrt(lo)))`.  Unrelated pairs pass by chance with probability
+~0.19 N^2 tol / lo, so the old fixed N = 16 merged a large fraction of all pairs at low
+turn counts.  Measured chance-merge rates for random pairs (partner within 16x) against
+the lower candidate's Fourier bin:
+
+| turns | old accelsearch | `ACCEL_sift.py` | new accelsearch (0.35) | coherentsearch (0.25) |
+|---|---|---|---|---|
+| 20 | 65% | 31% | 3.7% | 2.6% |
+| 100 | 20% | 6.7% | 3.8% | 2.8% |
+| 1000 | 2.1% | 0.8% | 1.1% | 0.8% |
+
+Open:
+- **`sifting.py`'s `remove_harmonics`** (what `ACCEL_sift.py` runs) still uses integer
+  ratios n and 1/n up to 16 with `r_err = 1.1` bins.  It is better than the old
+  accelsearch rule (it skips fractional ratios) but would gain the same way below a few
+  hundred turns.  Its candidates are optimized, so 0.25 bins (as in `coherentsearch`)
+  probably suffices; measure first, since it also links candidates across DMs.
+- **`ACCEL_CLOSEST_R = 15`** in `insert_new_accelcand` merges any two candidates within
+  15 bins during the search, a +-30% window at 50 turns.  It exists to stop one signal's
+  r-z response from producing many candidates, so it should probably scale with `zmax`
+  and not exceed a fraction of r.  Not yet measured.
+- **A tighter rule may be better still.**  The per-pair rate multiplies by the number of
+  stronger candidates a weak pulsar is checked against.  The S1 Monte Carlo for the
+  CoherentSearch.jl referee response will show whether 0.25 bins and sqrt(r) are tight
+  enough.  Details and the measurements: the CoherentSearch.jl Claude memory note
+  `referee-response-2026-12.md`.
+
 ### `-flatten` follow-ups (bandpass flattening, added 2026-11-28)
 
 `-flatten` (`src/flatten.c`) for prepdata/prepsubband/mpiprepsubband. On the GBT UWBR scan

@@ -459,63 +459,53 @@ static GSList *insert_new_accelcand(GSList *list, float power, float sigma,
 }
 
 
+/* Whether Fourier frequencies r1 and r2 are harmonics of a common
+ * fundamental: hi/lo ~ n/m with 1 <= m, n <= N, holding hi to tol bins on
+ * the shared comb (|m*hi - n*lo| <= tol*m).  N = min(maxharm, floor(sqrt(lo))):
+ * two UNRELATED frequencies pass by chance with probability ~0.19 N^2 tol / lo,
+ * so at low Fourier frequency (few turns in the observation) a fixed N = 16
+ * merges a large fraction of all pairs.  The same rule as coherentsearch's. */
+static int accel_harmonically_related(double r1, double r2, int maxharm, double tol)
+{
+    double lo = r1 < r2 ? r1 : r2, hi = r1 < r2 ? r2 : r1;
+    if (!(lo > 0.0))
+        return 0;
+    int N = (int) floor(sqrt(floor(lo)));
+    while ((double) N * N > floor(lo))
+        N--;
+    if (N > maxharm)
+        N = maxharm;
+    if (N < 1)
+        N = 1;
+    for (int m = 1; m <= N; m++) {
+        double n = nearbyint(m * hi / lo);
+        if (n < 1 || n > N)
+            continue;
+        if (fabs(m * hi - n * lo) <= tol * m)
+            return 1;
+    }
+    return 0;
+}
+
 GSList *eliminate_harmonics(GSList *cands, int *numcands)
-/* Eliminate obvious but less-significant harmonically-related candidates */
+/* Eliminate obvious but less-significant harmonically-related candidates.  */
+/* The candidates are not yet optimized here: genuine harmonics of injected */
+/* pulsars sit within ~0.2 bins (90%) and ~0.35 bins (99%) of the exact     */
+/* n/m multiple of their family's strongest member, hence tooclose.         */
 {
     GSList *currentptr, *otherptr, *toocloseptr;
     accelcand *current_cand, *other_cand;
-    int ii, maxharm = 16, numremoved = 0;
-    double tooclose = 1.5;
+    int maxharm = 16, numremoved = 0;
+    double tooclose = 0.35;
 
     currentptr = cands;
     while (currentptr->next) {
         current_cand = (accelcand *) (currentptr->data);
         otherptr = currentptr->next;
         do {
-            int remove = 0;
             other_cand = (accelcand *) (otherptr->data);
-            for (ii = 1; ii <= maxharm; ii++) {
-                if (fabs(current_cand->r / ii - other_cand->r) < tooclose) {
-                    remove = 1;
-                    break;
-                }
-            }
-            if (remove == 0) {
-                for (ii = 1; ii <= maxharm; ii++) {
-                    if (fabs(current_cand->r * ii - other_cand->r) < tooclose) {
-                        remove = 1;
-                        break;
-                    }
-                }
-            }
-            /* Check a few other common harmonic ratios  */
-            /* Hopefully this isn't being overzealous... */
-            if (remove == 0 &&
-                ((fabs(current_cand->r * 3.0 / 2.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 5.0 / 2.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 3.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 4.0 / 3.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 5.0 / 3.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 4.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 5.0 / 4.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 5.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 5.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 4.0 / 5.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 5.0 / 6.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 7.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 7.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 4.0 / 7.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 8.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 5.0 / 8.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 9.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 10.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 11.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 11.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 13.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 3.0 / 13.0 - other_cand->r) < tooclose) ||
-                 (fabs(current_cand->r * 2.0 / 15.0 - other_cand->r) < tooclose))) {
-                remove = 1;
-            }
+            int remove = accel_harmonically_related(current_cand->r, other_cand->r,
+                                                    maxharm, tooclose);
             /* Remove the "other" cand */
             if (remove) {
                 numremoved++;

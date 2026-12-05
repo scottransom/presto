@@ -1,4 +1,16 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch`: a new rule for removing harmonically related candidates.**  It used to
+   remove a weaker candidate within 1.5 bins of n or 1/n times a stronger one (n up to 16),
+   or of one of 23 fixed fractions.  That merged unrelated candidates by chance at low
+   Fourier frequency (65% of random pairs at 20 turns, 20% at 100, 2% at 1000), and missed
+   about a fifth of genuine harmonics, whose ratio to the strongest family member (say
+   7/4, between the 4th and 7th harmonics) was not in the list.  It now uses
+   `coherentsearch`'s test: any ratio n/m, within 0.35 bins on the shared comb, with n and
+   m capped at sqrt(r) of the lower candidate.  On injected pulsars from 20 to 8000 turns
+   it removes 94% of genuine harmonics (was 80%), and its chance-merge rate is 4-6% below
+   200 turns (was 10-65%).  Below about 50 turns it leaves more high-order harmonics as
+   separate candidates.  The 0.35 bins allows for the candidates not yet being optimized:
+   genuine harmonics sit within 0.2 bins of the exact ratio 90% of the time.
  * **`coherentsearch`: harmonic removal no longer merges unrelated slow candidates** (ported
    from CoherentSearch.jl, found while testing slow pulsars for its paper's referee).  Two
    candidates counted as one family if one was within 1 Fourier bin of an n/m multiple of
