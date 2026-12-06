@@ -1,4 +1,20 @@
 ## Development (unreleased, since v6.4.0):
+ * **`coherent_sift.py` links observations by chance probability, not by count.**  A
+   search over many DMs leaves tens of thousands of noise detections per observation, so
+   matches between two candidate lists are common, and being "seen twice" used to earn
+   credit regardless.  Now a match needs agreeing peak DMs and is scored by how many of
+   the other observation's detections, at least as strong and at an agreeing DM, chance
+   would put at least as close in frequency.  The report's `Nchance` is how many signals
+   linked as well chance should give in the whole sift.  Only links with `Nchance` below
+   1 earn score, and they are required for the `PULSAR?` class.  Matching has two levels:
+   `iso-link` within `--iso-bins` (default 1) Fourier bins of 1/T, as for an isolated
+   pulsar, and `binary-link` within `--cross-tol`, whose default rises from 1e-5 to 1e-4
+   to allow for binary Doppler shifts between epochs.  A trailing `?` marks a link that
+   chance explains.  The DM tests are weighted by S/N squared, so a weak partner cannot
+   dilute a strong detection's RFI signature.  Results for a single observation are
+   unchanged.  On two MeerKAT globular-cluster observations, 43,000 chance pairings had
+   buried two known MSPs at ranks 9842 and 43103.  Now none of those pairings earns
+   score, and a faint isolated MSP seen in both is the only `PULSAR?`.
  * **`coherent_sift.py` scores DM behaviour against dispersion, and prints S/N-vs-DM
    traces.**  When the observing band is known (from the `.inf` beside each `.cohout`, or
    `--band LO,HI`), each candidate's S/N-vs-DM curve is fit to dispersion smearing of a

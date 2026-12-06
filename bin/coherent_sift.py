@@ -27,22 +27,43 @@ The sifting proceeds in three stages:
    whether the peak sits on the edge of the searched DM range, etc.  When the
    observation length T is known (see below) the grouping tolerance is in
    Fourier bins (``--within-bins``), otherwise fractional (``--within-tol``).
-2. Across observations, link detections at (nearly) the same frequency into
-   "signals".  The frequency-match tolerance is fractional, so it is
-   independent of the observation length T.
+2. Across observations, link detections into "signals" (see below).
 3. Collapse simple harmonic relations, score every signal for pulsar-likeness,
    and rank.
 
 Nothing here is specific to any source or DM range: the DM grid, the
 observation set and the frequency scale are all learned from the input files.
 
-Pulsar-likeness rewards signals that (a) persist across observations, (b) have
-a consistent, *non-edge* DM of peak S/N, (c) are detected at >= 2 neighbouring
-DMs (but usually not the whole searched range), and (d) have a consistent spin
-frequency.  Broadband, edge-peaked and single-DM detections are flagged and
-down-ranked, never silently dropped (use ``--min-score`` to trim the tail).
-With a single observation, (a) and (d) say nothing, and the ranking rests on
-S/N and the DM behaviour alone.
+Pulsar-likeness rewards signals that (a) are strong, (b) peak at a *non-edge*
+DM, (c) behave across DM the way dispersion predicts, and (d) recur in other
+observations more closely than chance explains.  Broadband, edge-peaked and
+single-DM detections are flagged and down-ranked, never silently dropped (use
+``--min-score`` to trim the tail).  With a single observation, (d) says
+nothing, and the ranking rests on S/N and the DM behaviour alone.
+
+**Linking observations.**  A search over many DMs leaves tens of thousands of
+noise detections per observation, so matches between two candidate lists are
+common by chance, and being "seen twice" is no evidence by itself.  Frequency
+matching therefore has two levels.  An isolated pulsar recurs at the same
+barycentric frequency to a fraction of a Fourier bin, 1/T (``iso-link``,
+within ``--iso-bins`` of the shorter observation); a binary's apparent
+frequency moves by up to ~v/c ~ 1e-4 between epochs (``binary-link``, within
+``--cross-tol``).  Both also need the peak DMs to agree, within the DM extent
+of the two detections.  Each match is then scored by its chance probability:
+the expected number of the other observation's detections at least as strong,
+at an agreeing DM, and at least as close in frequency, with the density counted
+from that observation's own detections around the frequency.  So a match to a
+fraction of a bin is worth many decades, and one across the binary window
+counts only where the list is sparse.  A signal's ``Nchance`` is the product
+over its links times the number of detections that could have anchored it: how
+many signals linked this well chance alone should give in the whole sift.
+Links earn score only where ``Nchance`` < 1, and that is required for the
+``PULSAR?`` class; each further observation multiplies the improbability.  A
+match that chance explains easily (p > ``LINK_P_MAX``) is not linked at all.
+Before linking, an observation's weaker detections within ``--harm-tol`` of a
+stronger one are dropped as fragments of it.  The tests of DM behaviour are
+weighted by S/N**2 across a signal's observations, so a weak partner cannot
+dilute what its strongest detection shows.
 
 **DM behaviour against dispersion.**  Counting DM trials is a poor test: with a
 fine DM grid a millisecond pulsar legitimately spans only a few trials, while a
@@ -74,6 +95,7 @@ common DM grid with a ruler above it.
 from __future__ import annotations
 
 import argparse
+import bisect
 import glob
 import html
 import math
@@ -93,12 +115,13 @@ T = TypeVar("T")
 # convention.)
 # ----------------------------------------------------------------------------
 # fmt: off
-W_PERSIST = 3.0      # per observation the signal appears in
-W_STRENGTH = 3.0     # x log2(sum of per-obs peak S/N)
+W_STRENGTH = 3.0     # x log2(peak S/N of the strongest observation)
+W_LINK = 4.0         # per decade by which chance fails to explain a signal's links
+LINK_SLACK = 0.0     # credit starts where ~10**LINK_SLACK chance links this good are expected
+LINK_CAP = 8.0       # decades credited at most (beyond the slack)
+LINK_P_MAX = 0.1     # a cross-obs match is linked only if chance explains it this rarely
 W_DMEXTENT = 2.0     # x min(median #DMs per obs, cap) -- being DM-extended
 DMEXTENT_CAP = 6.0
-W_DMPEAK = 6.0       # bonus for a tight, consistent peak DM across observations
-W_FREQ = 5.0         # bonus for a tight (isolated-pulsar) frequency across obs
 P_EDGE = 4.0         # penalty x fraction of obs whose peak DM is at the grid edge
 P_BROADBAND = 2.0    # extra penalty x frac of obs that are full-span AND edge-peaked
 P_SINGLEDM = 5.0     # penalty x fraction of obs detected at a single DM (no neighbour)
@@ -121,13 +144,20 @@ KDM = 4.148808e3
 TRACE_BANDS = ((5.0, "."), (6.0, ":"), (7.0, "+"), (8.0, "*"), (10.0, "#"))
 TRACE_EXPECT = "|"   # where the expected S/N-vs-DM curve would fall to threshold
 
-# A real pulsar repeats at a consistent barycentric frequency: fractionally
-# ~1e-6 (isolated) up to ~1e-4 (a binary whose period differs slightly per day).
-# A chance agglomeration of per-observation noise picks, linked only because they
-# happen to fall inside the (loose) cross-obs window, is frequency-INCOHERENT.
-# This scale sets how tightly a signal must repeat to earn full persistence /
-# strength credit: at dffrac=FREQ_COH_SCALE the coherence factor is ~0.37.
-FREQ_COH_SCALE = 1e-4
+# Cross-observation frequency matching has two levels.  An isolated pulsar
+# repeats at the same barycentric frequency to within its Fourier resolution,
+# ~1/T; a binary's apparent frequency moves by up to ~v/c ~ 1e-4 between epochs.
+# A match is credited by how rarely CHANCE would give one as good: the expected
+# number of the other observation's detections that are at least as strong,
+# agree in DM, and fall at least as close in frequency (see `_link_log10p`).  So
+# a match to a fraction of a Fourier bin is worth many decades, and one across
+# the whole binary window only counts when the candidate list is sparse there.
+FREQ_FLOOR_BINS = 0.02   # frequency offsets below this many 1/T bins are not resolved
+FREQ_FLOOR_FRAC = 1e-7   # the same floor, fractional, when T is unknown
+ISO_FRAC = 1e-6          # the isolated level, fractional, when T is unknown
+DENS_WIN_FRAC = 2e-3     # half-width (fraction of f) of the window the chance
+DENS_WIN_BINS = 200.0    # density is counted over, but at least this many 1/T bins;
+DENS_MIN_COUNT = 5       # widened (doubling) until it holds this many, or all of the obs
 
 # Cap on how many of the strongest signals are cross-checked for harmonic
 # relations.  Harmonics of the noise tail are irrelevant (only the top handful
@@ -396,6 +426,20 @@ def cluster_by_freq(
     return clusters
 
 
+def _wmedian(xs: Sequence[float], ws: Sequence[float]) -> float:
+    """Weighted median of xs (the plain median when the weights are equal)."""
+    if len(set(ws)) <= 1:
+        return _median(xs)
+    pairs = sorted(zip(xs, ws))
+    half = 0.5 * sum(ws)
+    acc = 0.0
+    for x, w in pairs:
+        acc += w
+        if acc >= half:
+            return x
+    return pairs[-1][0]
+
+
 def _median(xs: Sequence[float]) -> float:
     """The median of xs (0 if it is empty)."""
     s = sorted(xs)
@@ -620,7 +664,10 @@ class Signal:
     sum_snr: float = 0.0
     max_snr: float = 0.0
     freq_frac_spread: float = 0.0
-    freq_coherence: float = 0.0
+    links: dict = field(default_factory=dict)  # obs -> (decades, |df| in bins or None)
+    link_sig: float = 0.0  # summed decades of chance improbability over the links
+    log_nchance: float = 0.0  # log10 expected number of chance signals linked this well
+    link_iso: bool = False  # every link is within the isolated-pulsar level
     dm_med: float = 0.0
     dm_mad_steps: float = 0.0
     ducy_med: float | None = None  # median duty cycle across obs (fraction)
@@ -671,28 +718,44 @@ class Signal:
         self.dm_med = peak_dms[len(peak_dms) // 2]
         mad = _median([abs(d - self.dm_med) for d in peak_dms])
         self.dm_mad_steps = mad / dm_step if dm_step else 0.0
-        self.median_ndms = _median([d.ndms for d in obs_dets])
+        # The per-observation tests below are weighted by S/N**2, so a weak
+        # partner (often a chance one) cannot dilute what the strong detection
+        # shows; with comparable detections they are plain fractions/medians.
+        wts = [d.best_snr**2 for d in obs_dets]
+        wsum = sum(wts)
+
+        def wfrac(flags: Iterable[bool]) -> float:
+            return sum(w for w, f in zip(wts, flags) if f) / wsum
+
+        self.median_ndms = _wmedian([d.ndms for d in obs_dets], wts)
         # A real pulsar's duty cycle should be consistent across epochs and DMs.
         ducys = [d.ducy for d in obs_dets if d.ducy is not None]
         self.ducy_med = _median(ducys) if ducys else None
-        self.frac_edge = sum(d.peak_at_edge for d in obs_dets) / self.n_obs
-        self.frac_single = sum(not d.has_neighbour for d in obs_dets) / self.n_obs
-        self.frac_broadband = (
-            sum(
-                d.full_span and d.peak_at_edge and d.period_ms < long_period_ms
-                for d in obs_dets
-            )
-            / self.n_obs
+        self.frac_edge = wfrac(d.peak_at_edge for d in obs_dets)
+        self.frac_single = wfrac(not d.has_neighbour for d in obs_dets)
+        self.frac_broadband = wfrac(
+            d.full_span and d.peak_at_edge and d.period_ms < long_period_ms
+            for d in obs_dets
         )
-        rhos = [d.rho for d in obs_dets if d.rho is not None]
-        if rhos:
-            self.rho_med = _median(rhos)
-            self.chi2_med = _median([d.dm_chi2 for d in obs_dets if d.dm_chi2 is not None])
-            self.frac_untested = (
-                sum(d.expected_span > d.grid_span for d in obs_dets if d.rho is not None)
-                / self.n_obs
+        fit = [(d, w) for d, w in zip(obs_dets, wts) if d.rho is not None]
+        if fit:
+            fw = [w for _, w in fit]
+            self.rho_med = _wmedian([d.rho for d, _ in fit], fw)
+            self.chi2_med = _wmedian([d.dm_chi2 for d, _ in fit], fw)
+            self.frac_untested = wfrac(
+                d.rho is not None and d.expected_span > d.grid_span for d in obs_dets
             )
-            self.frac_toobroad = sum(r > RHO_BROAD for r in rhos) / self.n_obs
+            self.frac_toobroad = wfrac(
+                d.rho is not None and d.rho > RHO_BROAD for d in obs_dets
+            )
+
+
+def _fmt_nchance(s: Signal) -> str:
+    """Expected number of chance signals linked as well, or '-' if unlinked."""
+    if not s.links:
+        return "-"
+    n = 10.0**s.log_nchance
+    return "%.2g" % n if n >= 1e-3 else "1e%d" % math.floor(s.log_nchance)
 
 
 def _fmt_ducy(d: float | None) -> str:
@@ -700,37 +763,180 @@ def _fmt_ducy(d: float | None) -> str:
     return "-" if d is None else "%.2f" % (100.0 * d)
 
 
+def _dm_tol(a: Detection, b: Detection, dm_step: float) -> float:
+    """How far apart two detections' peak DMs may be and still be one source.
+
+    Each peak is uncertain by about half the DM extent of its detection: the
+    larger of its contiguous span and the span dispersion predicts.  The sum,
+    plus one grid step, is the agreement window.
+    """
+
+    def half(d: Detection) -> float:
+        ext = max(d.span_dm, d.expected_span or 0.0)
+        return 0.5 * min(ext, d.grid_span or ext)
+
+    return half(a) + half(b) + dm_step
+
+
+def _link_log10p(
+    a: Detection,
+    b: Detection,
+    pool: list[Detection],
+    pool_freqs: list[float],
+    dm_tol: float,
+    t_short: float | None,
+) -> tuple[float, float | None]:
+    """log10 of the chance that obs B offers a match to `a` as good as `b`.
+
+    "As good" means at least as strong as `b`, with a peak DM within `dm_tol`
+    of `a`'s, and at least as close in frequency.  The local density of such
+    detections is counted in `pool` (all of obs B's detections, sorted by
+    frequency) over a window around `a`'s frequency, so it adapts to however
+    crowded the candidate list is there; `b` itself is always in the count.
+    The window is doubled until it holds ``DENS_MIN_COUNT`` such detections or
+    the whole observation, so the density of rare, strong detections is not
+    set by `b` alone in a narrow window.  The expected number inside +-|df| is then lam = density * 2|df|, and the
+    chance of at least one is 1 - exp(-lam).  |df| is floored at
+    ``FREQ_FLOOR_BINS`` / T (or ``FREQ_FLOOR_FRAC`` * f without T), below which
+    the frequencies are not resolved.
+
+    Returns
+    -------
+    (float, float or None)
+        log10 of the chance probability, and |df| in Fourier bins of the
+        shorter observation (None when T is unknown).
+    """
+    f = a.freq
+    df_abs = abs(b.freq - f)
+    if t_short:
+        floor = FREQ_FLOOR_BINS / t_short
+        win = max(DENS_WIN_FRAC * f, DENS_WIN_BINS / t_short)
+        dbins = df_abs * t_short
+    else:
+        floor = FREQ_FLOOR_FRAC * f
+        win = DENS_WIN_FRAC * f
+        dbins = None
+    lo_all, hi_all = pool_freqs[0], pool_freqs[-1]
+    while True:
+        lo, hi = max(f - win, lo_all), min(f + win, hi_all)
+        i0 = bisect.bisect_left(pool_freqs, lo)
+        i1 = bisect.bisect_right(pool_freqs, hi)
+        count = 0
+        for c in pool[i0:i1]:
+            if c.best_snr >= b.best_snr and abs(c.best_dm - a.best_dm) <= dm_tol:
+                count += 1
+        if count >= DENS_MIN_COUNT or (lo <= lo_all and hi >= hi_all):
+            break
+        win *= 2.0
+    width = max(hi - lo, 2.0 * floor)
+    lam = max(count, 1) * 2.0 * max(df_abs, floor) / width
+    p = -math.expm1(-lam)
+    return (math.log10(p) if p > 0 else -300.0), dbins
+
+
 def build_signals(
     detections: list[Detection],
     cross_tol: float,
     dm_step: float,
     long_period_ms: float,
+    obs_info: dict[str, ObsInfo] | None = None,
+    iso_bins: float = 1.0,
+    merge_tol: float = 1e-5,
 ) -> list[Signal]:
     """Link per-observation detections into cross-observation signals.
+
+    First each observation's detections within ``merge_tol`` of a stronger
+    one are dropped.  Then detections are taken strongest first.  Each one not yet used anchors a
+    signal, and from every other observation it takes the unused detection
+    that (a) lies within ``cross_tol`` fractionally (the binary level), (b)
+    peaks at an agreeing DM (`_dm_tol`), and (c) is least likely to be a chance
+    match (`_link_log10p`), provided that chance is at most ``LINK_P_MAX``.
+    A match that chance explains is not linked: both detections stay separate
+    single-observation signals.
 
     Parameters
     ----------
     detections : list of Detection
         Every observation's detections.
     cross_tol : float
-        Fractional frequency tolerance for linking observations.
+        Fractional frequency window for a match across observations.
     dm_step : float
         The (median) DM grid spacing.
     long_period_ms : float
         Periods above this are exempt from the broadband test.
+    obs_info : dict, optional
+        Each observation's `ObsInfo`, for T.
+    iso_bins : float, optional
+        A link whose frequencies agree within this many 1/T bins (of the
+        shorter observation) is at the isolated-pulsar level.
+    merge_tol : float, optional
+        Fractional tolerance within which one observation's weaker detections
+        are dropped as fragments of its strongest.
 
     Returns
     -------
     list of Signal
     """
-    clusters = cluster_by_freq(detections, lambda d: d.freq, cross_tol)
+    obs_info = obs_info or {}
+    pools: dict[str, list[Detection]] = {}
+    for d in detections:
+        pools.setdefault(d.obs, []).append(d)
+    # Within one observation, keep only the strongest of detections within
+    # merge_tol of each other: the weaker are fragments of the same signal
+    # (RFI that wanders over many bins, a pulsar split by the bin grouping).
+    for o in pools:
+        pools[o] = [
+            max(cl, key=lambda d: d.best_snr)
+            for cl in cluster_by_freq(pools[o], lambda d: d.freq, merge_tol)
+        ]
+    detections = [d for lst in pools.values() for d in lst]
+    pool_freqs = {}
+    for o, lst in pools.items():
+        lst.sort(key=lambda d: d.freq)
+        pool_freqs[o] = [d.freq for d in lst]
+    log_pmax = math.log10(LINK_P_MAX)
+    used: set[int] = set()
     signals = []
-    for cl in clusters:
+    for a in sorted(detections, key=lambda d: d.best_snr, reverse=True):
+        if id(a) in used:
+            continue
+        used.add(id(a))
         sig = Signal()
-        for det in cl:
-            cur = sig.dets.get(det.obs)
-            if cur is None or det.best_snr > cur.best_snr:
-                sig.dets[det.obs] = det
+        sig.dets[a.obs] = a
+        ta = obs_info[a.obs].T if a.obs in obs_info else None
+        iso = True
+        for o, pool in pools.items():
+            if o == a.obs:
+                continue
+            tb = obs_info[o].T if o in obs_info else None
+            t_short = min(ta, tb) if (ta and tb) else None
+            fr = pool_freqs[o]
+            i0 = bisect.bisect_left(fr, a.freq * (1.0 - cross_tol))
+            i1 = bisect.bisect_right(fr, a.freq * (1.0 + cross_tol))
+            best = None
+            for b in pool[i0:i1]:
+                if id(b) in used:
+                    continue
+                tol = _dm_tol(a, b, dm_step)
+                if abs(b.best_dm - a.best_dm) > tol:
+                    continue
+                lp, dbins = _link_log10p(a, b, pool, fr, tol, t_short)
+                if best is None or lp < best[0]:
+                    best = (lp, dbins, b)
+            if best is not None and best[0] <= log_pmax:
+                lp, dbins, b = best
+                used.add(id(b))
+                sig.dets[o] = b
+                sig.links[o] = (-lp, dbins)
+                if dbins is not None:
+                    iso = iso and dbins <= iso_bins
+                else:
+                    iso = iso and abs(b.freq - a.freq) <= ISO_FRAC * a.freq
+        sig.link_sig = sum(dec for dec, _ in sig.links.values())
+        # Every detection in the anchor's observation had the same chance to
+        # find partners, so that many trials were made.
+        sig.log_nchance = math.log10(len(pools[a.obs])) - sig.link_sig if sig.links else 0.0
+        sig.link_iso = bool(sig.links) and iso
         sig.finalize(dm_step, long_period_ms)
         signals.append(sig)
     return signals
@@ -801,19 +1007,20 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
     min_dms : int
         The median number of DMs per observation a good signal should span.
     single_obs : bool, optional
-        Whether the whole input is one observation, so that persistence says
-        nothing and the class rests on the DM behaviour alone.
+        Whether the whole input is one observation (then nothing is flagged
+        ``single-obs``).
     """
     c = {}
-    # Frequency coherence: 1 for a signal that repeats to << FREQ_COH_SCALE,
-    # ~0.37 at exactly FREQ_COH_SCALE (a slightly-different-per-day binary),
-    # ~0 for an incoherent noise agglomeration.  It gates persistence and
-    # strength so a pile of unrelated per-obs noise picks can't win on
-    # observation count alone.
-    coh = math.exp(-((sig.freq_frac_spread / FREQ_COH_SCALE) ** 2))
-    sig.freq_coherence = coh
-    c["persist"] = W_PERSIST * sig.n_obs * (0.2 + 0.8 * coh)
-    c["strength"] = W_STRENGTH * math.log2(max(sig.sum_snr, 1.0)) * (0.3 + 0.7 * coh)
+    c["strength"] = W_STRENGTH * math.log2(max(sig.max_snr, 1.0))
+    # Persistence: the links earn credit by how rarely chance would match them
+    # (frequency, DM and strength together; see `build_signals`), counted
+    # against the trials: how many chance signals linked this well the whole
+    # sift should hold.  A match to a fraction of a Fourier bin at the same DM
+    # is worth many decades, and each further observation multiplies the
+    # improbability.  Being seen in more observations is worth nothing by
+    # itself, so the thousands of chance pairings in a crowded list earn none.
+    if sig.links:
+        c["link"] = W_LINK * min(max(LINK_SLACK - sig.log_nchance, 0.0), LINK_CAP)
     if sig.rho_med is not None:
         # Band known: test the S/N-vs-DM curve against dispersion smearing.
         # This is a penalty only: for a faint fast signal noise decorrelates
@@ -823,13 +1030,6 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
         c["too_broad"] = -P_TOOBROAD * sig.frac_toobroad
     else:
         c["dm_extent"] = W_DMEXTENT * min(sig.median_ndms, DMEXTENT_CAP)
-    # A tight, consistent peak DM across observations (needs n_obs >= 2).
-    if sig.n_obs >= 2:
-        c["dm_consist"] = W_DMPEAK * math.exp(-((sig.dm_mad_steps / 3.0) ** 2))
-    else:
-        c["dm_consist"] = 0.0
-    # Tight frequency: an isolated-pulsar bonus; binaries (~1e-4) get a little.
-    c["freq_consist"] = W_FREQ * coh
     c["edge"] = -P_EDGE * sig.frac_edge
     if sig.chi2_med is None:
         # Without the band, these stand in for the dispersion test.
@@ -846,6 +1046,12 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
         flags.append(sig.known)
     if sig.n_obs == 1 and not single_obs:
         flags.append("single-obs")
+    if sig.links:
+        # '?': chance alone should give a signal linked this well (Nchance > 1).
+        flags.append(
+            ("iso-link" if sig.link_iso else "binary-link")
+            + ("?" if sig.log_nchance > 0.0 else "")
+        )
     if sig.deep:
         flags.append("deep")
     if sig.frac_edge > 0.5:
@@ -881,14 +1087,14 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
     elif sig.frac_edge > 0.5 or sig.frac_broadband > 0.5 or sig.frac_toobroad > 0.5:
         sig.klass = "RFI-like"
     elif (
-        sig.n_obs >= 3
-        and sig.dm_mad_steps <= 3.0
+        sig.links
+        and sig.log_nchance <= 0.0
         and sig.frac_edge == 0.0
         and dm_ok
         and sig.frac_untested <= 0.5
     ):
         sig.klass = "PULSAR?"
-    elif (sig.n_obs >= 2 or single_obs) and sig.frac_edge < 0.5 and dm_ok:
+    elif sig.frac_edge < 0.5 and dm_ok:
         sig.klass = "candidate"
     else:
         sig.klass = "weak"
@@ -967,10 +1173,12 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
         )
     )
     p(
-        "# within_tol=%.1e  cross_tol=%.1e  min_snr=%.1f  min_dms=%d  min_obs=%d"
+        "# within_tol=%.1e  cross_tol=%.1e  iso_bins=%g  min_snr=%.1f  min_dms=%d  "
+        "min_obs=%d"
         % (
             opts["within_tol"],
             opts["cross_tol"],
+            opts["iso_bins"],
             opts["min_snr"],
             opts["min_dms"],
             opts["min_obs"],
@@ -994,7 +1202,16 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
             )
         )
     p("#")
-    head = "# %-5s %-9s %14s %12s %5s %5s %7s %8s %8s %8s %9s %7s  " % (
+    if len(obs_all) > 1:
+        p(
+            "# cross-obs links: Nchance = how many signals linked this well "
+            "(frequency, DM and S/N together) chance alone should give in this "
+            "sift ('-' if unlinked); 'iso-link' = within %g Fourier bin(s) of 1/T, "
+            "'binary-link' = within cross_tol only; '?' = Nchance > 1, so chance "
+            "explains the link"
+            % opts["iso_bins"]
+        )
+    head = "# %-5s %-9s %14s %12s %5s %5s %7s %8s %8s %8s %9s %7s %7s  " % (
         "rank",
         "class",
         "freq(Hz)",
@@ -1007,6 +1224,7 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
         "peakDM",
         "dMAD(st)",
         "dffrac",
+        "Nchance",
     )
     flag_strs = [";".join(s.flags) for s in signals]
     fw = max([len("flags")] + [len(f) for f in flag_strs])
@@ -1020,7 +1238,7 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
         p(head + "flags")
     for i, s in enumerate(signals, 1):
         numharm = int(round(_median([d.numharm for d in s.dets.values()])))
-        line = "%-7d %-9s %14.9f %12.4f %5d %5d %7s %8.1f %8.1f %8.*f %9.2f %7.1e  " % (
+        line = "%-7d %-9s %14.9f %12.4f %5d %5d %7s %8.1f %8.1f %8.*f %9.2f %7.1e %7s  " % (
             i,
             s.klass,
             s.freq,
@@ -1034,6 +1252,7 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
             s.dm_med,
             s.dm_mad_steps,
             s.freq_frac_spread,
+            _fmt_nchance(s),
         )
         if traces:
             best = max(s.dets.values(), key=lambda d: d.best_snr)
@@ -1043,6 +1262,8 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
             p((line + flag_strs[i - 1]).rstrip())
         if opts["verbose"]:
             comp = "  ".join("%s=%+.1f" % (k, v) for k, v in s.components.items())
+            if s.links:
+                comp += "  -log10P=%.1f" % s.link_sig
             p("        score=%.1f  [%s]" % (s.score, comp))
             for o in sorted(s.dets):
                 d = s.dets[o]
@@ -1052,6 +1273,11 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
                     if d.rho is not None
                     else ""
                 )
+                lk = s.links.get(o)
+                if lk is not None:
+                    disp += "  link: -log10P=%.1f" % lk[0] + (
+                        "  df=%.3g bins" % lk[1] if lk[1] is not None else ""
+                    )
                 p(
                     "        %-14s peakDM=%.*f  S/N=%.1f  #DM=%d  DMrange=[%.*f,%.*f]%s%s"
                     % (
@@ -1194,7 +1420,7 @@ def build_html_body(signals: list[Signal], opts: dict) -> str:
         '<div class="twrap"><table><thead><tr>'
         "<th>#</th><th>class</th><th>freq (Hz)</th><th>P (ms)</th>"
         "<th>#obs</th><th>ducy %</th><th>sum S/N</th><th>max S/N</th><th>peak DM</th>"
-        "<th>DM MAD (steps)</th><th>&Delta;f/f</th><th>flags</th>"
+        "<th>DM MAD (steps)</th><th>&Delta;f/f</th><th>N<sub>chance</sub></th><th>flags</th>"
         "</tr></thead><tbody>"
     )
     for i, s in enumerate(signals, 1):
@@ -1203,7 +1429,7 @@ def build_html_body(signals: list[Signal], opts: dict) -> str:
             '<td class="mono">%.9f</td><td class="mono">%.3f</td>'
             '<td>%d</td><td class="mono">%s</td><td>%.1f</td><td>%.1f</td>'
             '<td class="mono">%.*f</td><td>%.2f</td>'
-            '<td class="mono">%.1e</td><td class="fl">%s</td></tr>'
+            '<td class="mono">%.1e</td><td class="mono">%s</td><td class="fl">%s</td></tr>'
             % (
                 _kcls(s.klass),
                 i,
@@ -1218,6 +1444,7 @@ def build_html_body(signals: list[Signal], opts: dict) -> str:
                 s.dm_med,
                 s.dm_mad_steps,
                 s.freq_frac_spread,
+                _fmt_nchance(s),
                 esc("; ".join(s.flags)),
             )
         )
@@ -1435,13 +1662,26 @@ def main(argv: Sequence[str] | None = None) -> None:
     ap.add_argument(
         "--cross-tol",
         type=float,
+        default=1e-4,
+        help="fractional frequency window for matching detections across "
+        "observations: the binary level, ~v/c for an orbit.  A match is linked "
+        "only if chance would rarely give one as good (frequency, DM and S/N "
+        "together), so widening this costs little",
+    )
+    ap.add_argument(
+        "--iso-bins",
+        type=float,
+        default=1.0,
+        help="a cross-obs match within this many Fourier bins (1/T of the "
+        "shorter observation) is at the isolated-pulsar level ('iso-link')",
+    )
+    ap.add_argument(
+        "--harm-tol",
+        type=float,
         default=1e-5,
-        help="fractional freq tolerance for linking detections across "
-        "observations. The default (1e-5) cleanly isolates repeaters at a "
-        "constant barycentric frequency (isolated pulsars). To also link a "
-        "binary whose period differs slightly from day to day, raise to ~1e-4, "
-        "but a clean isolated core can then be absorbed into a looser "
-        "noise-contaminated family, so compare both runs.",
+        help="fractional frequency tolerance for harmonic relations, and within "
+        "which one observation's weaker detections are dropped as fragments of "
+        "its strongest",
     )
     ap.add_argument(
         "--min-snr",
@@ -1583,10 +1823,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
 
     # Stage 2: link across observations.
-    signals = build_signals(detections, args.cross_tol, dm_step, args.long_period_ms)
+    signals = build_signals(
+        detections,
+        args.cross_tol,
+        dm_step,
+        args.long_period_ms,
+        obs_info=obs_info,
+        iso_bins=args.iso_bins,
+        merge_tol=args.harm_tol,
+    )
 
     # Stage 3: harmonics and scoring.
-    mark_harmonics(signals, args.cross_tol)
+    mark_harmonics(signals, args.harm_tol)
     single_obs = len(by_obs) == 1
     for s in signals:
         score_signal(s, args.min_dms, single_obs)
@@ -1606,6 +1854,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         dm_decimals=args.dm_decimals,
         within_tol=args.within_tol,
         cross_tol=args.cross_tol,
+        iso_bins=args.iso_bins,
         min_snr=args.min_snr,
         min_dms=args.min_dms,
         min_obs=args.min_obs,

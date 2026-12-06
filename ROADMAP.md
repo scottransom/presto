@@ -792,6 +792,48 @@ dependency (Highway), and C++ in the build for the first time.
 
 ## Other open items
 
+### Long-term improvements to candidate sifting (added 2026-12-06)
+
+`coherent_sift.py` now tests each candidate's S/N against DM using dispersion smearing, and
+links observations by chance probability (CHANGELOG, d0eccde and the commit after it).
+`sifting.py` and `ACCEL_sift.py` do neither.  The motivating job: thousands of `accelsearch`
+candidate files (with and without acceleration) from many dozens of Terzan 5 observations.
+
+What `sifting.py` does now, and the problem with each step:
+- **Duplicates across DM** (`remove_duplicate_candidates`) are merged within a fixed
+  `r_err = 1.1` bins.  Acceleration was not considered when this was written.  A
+  `zmax > 0` candidate's r and z covary, so the match should be in (r, z), with a
+  tolerance of a few bins in z as well.
+- **DM tests** (`remove_DM_problems`) require at least `min_num_DMs` hits, a peak above
+  `low_DM_cutoff`, and no gaps between hits.  Counting DM trials is a poor test.  A
+  millisecond pulsar on a fine DM grid spans only a few trials, and broadband RFI spans
+  them all.  The curve fit in `coherent_sift.py` uses each candidate's period and duty
+  cycle and the band from the `.inf`.  It would port almost unchanged.  `ACCEL` files do
+  not store a duty cycle, so the fit would use the harmonic count, as `coherent_sift.py`
+  does when the duty-cycle column is missing.
+- **Rejection by hard thresholds** (sigma, harmonic power, period limits) throws
+  candidates away silently.  `coherent_sift.py` flags and ranks instead, and keeps
+  everything.  `--min-score` trims the tail.
+- **Harmonic removal** (`remove_harmonics`) is the item in the next section.
+- **No cross-observation stage.**  Each observation is sifted alone.  The lesson from
+  `coherent_sift.py`: with ~1e5 noise detections per observation, two candidate lists
+  match by chance constantly.  "Seen in N observations" is worthless without a chance
+  probability.  For two MeerKAT NGC 6624 observations, a fixed 1e-5 window made 43,000
+  chance pairs, which buried known MSPs.  The fix is to score each match against the
+  other list's own density of candidates as strong as it, at the same DM, and as close in
+  frequency, with a trials correction (`Nchance`).  Match frequencies on two levels:
+  within ~1/T for isolated pulsars, and fractionally (~1e-4) for binaries.  For
+  accelerated candidates, z (and so the line-of-sight acceleration) changes with orbital
+  phase between epochs, while the frequency stays within v/c.  So a link should compare
+  frequency, not z.
+
+Plan: factor the parts that do not depend on the format out of `coherent_sift.py`
+(dispersion fit, chance-probability linking, traces, HTML report).  Then put thin
+readers in front of them for `ACCEL` and `.cohout` files, rather than patching
+`sifting.py`'s pipeline of hard cuts.  Validate on the Terzan 5 set, where dozens of known
+pulsars, many of them binaries, give the ranks to score against.  Keep `ACCEL_sift.py`'s
+current behaviour available until the new path has been tested on real searches.
+
 ### Harmonic removal at low Fourier frequency (added 2026-12-05)
 
 `coherentsearch` (2c32a49) and `accelsearch`'s `eliminate_harmonics` now use one rule:
