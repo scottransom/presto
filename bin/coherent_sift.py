@@ -24,10 +24,12 @@ The sifting proceeds in three stages:
 1. Per observation, collapse candidates across DM into "detections": groups of
    rows at (nearly) the same frequency but different DM.  For each detection we
    record the S/N-vs-DM behaviour: where it peaks, how many DMs it spans,
-   whether the peak sits on the edge of the searched DM range, etc.
+   whether the peak sits on the edge of the searched DM range, etc.  When the
+   observation length T is known (see below) the grouping tolerance is in
+   Fourier bins (``--within-bins``), otherwise fractional (``--within-tol``).
 2. Across observations, link detections at (nearly) the same frequency into
    "signals".  The frequency-match tolerance is fractional, so it is
-   independent of the (unknown) observation length T.
+   independent of the observation length T.
 3. Collapse simple harmonic relations, score every signal for pulsar-likeness,
    and rank.
 
@@ -41,6 +43,32 @@ frequency.  Broadband, edge-peaked and single-DM detections are flagged and
 down-ranked, never silently dropped (use ``--min-score`` to trim the tail).
 With a single observation, (a) and (d) say nothing, and the ranking rests on
 S/N and the DM behaviour alone.
+
+**DM behaviour against dispersion.**  Counting DM trials is a poor test: with a
+fine DM grid a millisecond pulsar legitimately spans only a few trials, while a
+DM-independent (zero-DM-like) signal spans them all.  So when the observing
+band is known, each detection's S/N-vs-DM curve is compared with dispersion
+smearing.  A pulse of width W = duty x P loses S/N once the sweep across the
+band, KDM * dDM * (nu_lo**-2 - nu_hi**-2), becomes comparable to W, roughly as
+S/N(dDM) = S0 / sqrt(1 + (dDM / (s * dDM_W))**2) with dDM_W the offset whose
+sweep equals W.  The fit leaves the width factor s free over 0.5-3 (the boxcar
+duty is coarse) and treats a DM with no row as below the files' own threshold.
+The misfit is a PENALTY only (``P_DMFIT``): for a faint fast signal, noise
+decorrelates across DM on the same scale a pulsar does, so a consistent curve
+is not evidence for a pulsar, but an inconsistent one is evidence against.  A
+contiguous span more than ``RHO_BROAD`` times what dispersion allows is flagged
+``DM-too-broad`` and penalised further: the signature of RFI.  When the
+expected span exceeds the whole DM grid (slow pulsars on a narrow grid) the
+test cannot reject anything and the signal is flagged ``DM-untested``.  The
+band comes from the PRESTO ``.inf`` beside each candidate file (``<stem>.inf``
+for ``<stem>.cohout`` or ``<stem>_deep.cohout``; ``rednoise`` writes
+``<stem>_red.inf``), or from ``--band``.  Without it the trial-count terms
+(``W_DMEXTENT``, ``P_BROADBAND``, ``P_SINGLEDM``) are used, as before.
+
+The text report ends with a one-character-per-DM S/N trace of each signal's
+strongest observation whenever there is more than one DM (fixed bands, see
+``TRACE_BANDS``; ``|`` marks where the expected curve falls to threshold), on a
+common DM grid with a ruler above it.
 """
 
 from __future__ import annotations
@@ -74,7 +102,24 @@ W_FREQ = 5.0         # bonus for a tight (isolated-pulsar) frequency across obs
 P_EDGE = 4.0         # penalty x fraction of obs whose peak DM is at the grid edge
 P_BROADBAND = 2.0    # extra penalty x frac of obs that are full-span AND edge-peaked
 P_SINGLEDM = 5.0     # penalty x fraction of obs detected at a single DM (no neighbour)
+# With the observing band known (from each file's .inf, or --band), the DM
+# behaviour is scored against dispersion instead of by counting DM trials:
+P_DMFIT = 12.0       # penalty x (1 - exp(-(chi2/DMFIT_CHI2)**2)): S/N-vs-DM curve vs smearing
+DMFIT_CHI2 = 2.0     # mean squared misfit (noise units) that costs 63% of P_DMFIT
+DMFIT_FRAC = 0.15    # fractional model error added in quadrature to the unit noise
+DMFIT_SCALES = (0.5, 0.7, 1.0, 1.4, 2.0, 3.0)  # free pulse-width factor of the fit
+RHO_BROAD = 4.0      # observed/expected span above this is wider than dispersion
+P_TOOBROAD = 8.0     # allows: penalty x fraction of obs where it is (RFI-like)
 # fmt: on
+
+# Dispersion constant, s MHz^2 pc^-1 cm^3: a pulse at frequency nu (MHz) is
+# delayed by KDM * DM / nu**2 seconds.
+KDM = 4.148808e3
+
+# Fixed S/N bands for the one-character-per-DM trace (text report).  A DM with
+# no row, or a row below the first edge, is a blank.
+TRACE_BANDS = ((5.0, "."), (6.0, ":"), (7.0, "+"), (8.0, "*"), (10.0, "#"))
+TRACE_EXPECT = "|"   # where the expected S/N-vs-DM curve would fall to threshold
 
 # A real pulsar repeats at a consistent barycentric frequency: fractionally
 # ~1e-6 (isolated) up to ~1e-4 (a binary whose period differs slightly per day).
@@ -174,6 +219,81 @@ def is_deep(path: str) -> bool:
     return os.path.basename(path).endswith(DEEP_SUFFIX)
 
 
+@dataclass
+class ObsInfo:
+    """What the dispersion test needs about one observation.
+
+    Attributes
+    ----------
+    T : float or None
+        Observation length (s), from the ``.inf``; None if unknown.
+    nu_lo, nu_hi : float or None
+        Centre frequencies (MHz) of the lowest and highest channels.
+    snr_floor : float
+        The lowest S/N in its candidate files: the threshold they were cut at.
+    """
+
+    T: float | None = None
+    nu_lo: float | None = None
+    nu_hi: float | None = None
+    snr_floor: float = float("inf")
+
+    @property
+    def sweep(self) -> float | None:
+        """Dispersive delay across the band per unit DM (s), or None."""
+        if not self.nu_lo or not self.nu_hi or self.nu_hi <= self.nu_lo:
+            return None
+        return KDM * (self.nu_lo**-2 - self.nu_hi**-2)
+
+
+def inf_path_for(path: str) -> str:
+    """The PRESTO ``.inf`` expected beside a candidate file."""
+    stem = path[: -len(DEEP_SUFFIX)] if is_deep(path) else os.path.splitext(path)[0]
+    return stem + ".inf"
+
+
+def read_inf(path: str) -> ObsInfo | None:
+    """T and the band edges from a PRESTO ``.inf`` file, or None if unreadable.
+
+    The band runs from the centre of the low channel to the centre of the high
+    one: ``nu_hi = lofreq + (numchan - 1) * chan_bw``, falling back to
+    ``lofreq + total_bw - chan_bw`` when the channel count is absent.
+    """
+    vals = {}
+    keys = {
+        "Number of bins in the time series": "N",
+        "Width of each time series bin": "dt",
+        "Central freq of low channel": "lofreq",
+        "Total bandwidth": "bw",
+        "Number of channels": "nchan",
+        "Channel bandwidth": "chanbw",
+    }
+    try:
+        with open(path) as fh:
+            for line in fh:
+                if "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                for key, name in keys.items():
+                    if k.strip().startswith(key):
+                        try:
+                            vals[name] = float(v.split()[0])
+                        except (ValueError, IndexError):
+                            pass
+    except OSError:
+        return None
+    info = ObsInfo()
+    if "N" in vals and "dt" in vals:
+        info.T = vals["N"] * vals["dt"]
+    lo, chanbw = vals.get("lofreq"), vals.get("chanbw")
+    if lo and chanbw:
+        if vals.get("nchan"):
+            info.nu_lo, info.nu_hi = lo, lo + (vals["nchan"] - 1) * chanbw
+        elif vals.get("bw"):
+            info.nu_lo, info.nu_hi = lo, lo + vals["bw"] - chanbw
+    return info
+
+
 def read_rows(path: str, min_snr: float) -> list[Row]:
     """Read the candidate rows from one file.
 
@@ -228,14 +348,17 @@ def read_rows(path: str, min_snr: float) -> list[Row]:
 # Fractional-frequency clustering
 # ----------------------------------------------------------------------------
 def cluster_by_freq(
-    items: Iterable[T], freq_of: Callable[[T], float], tol: float
+    items: Iterable[T],
+    freq_of: Callable[[T], float],
+    tol: float,
+    abs_tol: float | None = None,
 ) -> list[list[T]]:
-    """Greedy 1-D clustering of items by fractional frequency.
+    """Greedy 1-D clustering of items by frequency.
 
     Items are sorted by frequency; a new cluster starts whenever the gap to the
-    running cluster mean exceeds ``tol`` (fractional).  Linkage to the centroid,
-    not to the previous point, keeps a long chain of barely-touching points
-    from drifting arbitrarily far apart.
+    running cluster mean exceeds ``tol`` (fractional), or ``abs_tol`` (Hz) when
+    that is given.  Linkage to the centroid, not to the previous point, keeps a
+    long chain of barely-touching points from drifting arbitrarily far apart.
 
     Parameters
     ----------
@@ -245,6 +368,11 @@ def cluster_by_freq(
         Gives an item's frequency.
     tol : float
         Fractional frequency tolerance.
+    abs_tol : float, optional
+        Absolute tolerance (Hz), used instead of ``tol``.  Within one
+        observation, a fixed number of Fourier bins (``bins / T``) is the
+        natural scale: a fractional tolerance is ~100 bins at 400 Hz for a
+        7-hour observation and a small fraction of a bin at 0.1 Hz.
 
     Returns
     -------
@@ -256,7 +384,8 @@ def cluster_by_freq(
     cur, cur_sumf, cur_n = [], 0.0, 0
     for it in ordered:
         f = freq_of(it)
-        if cur and abs(f - cur_sumf / cur_n) > tol * (cur_sumf / cur_n):
+        lim = abs_tol if abs_tol is not None else tol * (cur_sumf / cur_n if cur_n else f)
+        if cur and abs(f - cur_sumf / cur_n) > lim:
             clusters.append(cur)
             cur, cur_sumf, cur_n = [], 0.0, 0
         cur.append(it)
@@ -307,8 +436,21 @@ class Detection:
     has_neighbour: bool = False
     has_gaps: bool = False
     full_span: bool = False
+    run_lo: int = 0  # grid indices of the contiguous run around the peak
+    run_hi: int = 0
+    span_dm: float = 0.0  # its extent in DM: (run_hi - run_lo + 1) * dm_step
+    expected_span: float | None = None  # what dispersion predicts (DM units)
+    rho: float | None = None  # span_dm / expected (clipped to the grid)
+    dm_chi2: float | None = None  # misfit of the S/N-vs-DM trace (see _curve_misfit)
+    grid_span: float = 0.0  # the whole searched DM range, len(grid) * dm_step
 
-    def finalize(self, dm_index: dict[float, int], dm_grid: list[float]) -> None:
+    def finalize(
+        self,
+        dm_index: dict[float, int],
+        dm_grid: list[float],
+        info: ObsInfo | None = None,
+        dm_step: float = 1.0,
+    ) -> None:
         """Derive the DM-behaviour fields from ``hits``.
 
         Parameters
@@ -317,6 +459,10 @@ class Detection:
             Each searched DM's index in the grid.
         dm_grid : list of float
             Every searched DM, in increasing order.
+        info : ObsInfo, optional
+            The observation's band and S/N floor; enables the dispersion test.
+        dm_step : float, optional
+            The (median) DM grid spacing.
         """
         self.dms = sorted(self.hits)
         self.ndms = len(self.dms)
@@ -327,6 +473,65 @@ class Detection:
         diffs = [b - a for a, b in zip(idx[:-1], idx[1:])]
         self.has_neighbour = any(d == 1 for d in diffs)
         self.has_gaps = any(d > 1 for d in diffs)
+        # The contiguous run of DMs around the peak, bridging single missing
+        # trials (a dip just under threshold), but not longer gaps: scattered
+        # same-frequency hits far from the peak are noise, not DM extent.
+        have = set(idx)
+        ip = dm_index[self.best_dm]
+        lo = hi = ip
+        while lo - 1 in have or (lo - 2 in have and lo - 1 >= 0):
+            lo -= 1 if lo - 1 in have else 2
+        while hi + 1 in have or (hi + 2 in have and hi + 1 < len(dm_grid)):
+            hi += 1 if hi + 1 in have else 2
+        self.run_lo, self.run_hi = lo, hi
+        self.span_dm = (hi - lo + 1) * dm_step
+        self.grid_span = len(dm_grid) * dm_step
+        sweep = info.sweep if info else None
+        if sweep and math.isfinite(info.snr_floor) and info.snr_floor > 0:
+            ducy = self.ducy if self.ducy else 1.0 / (2.0 * max(self.numharm, 1))
+            width_s = ducy * self.period_ms * 1e-3
+            dm_w = width_s / sweep  # DM offset whose sweep equals the pulse width
+            floor = info.snr_floor
+            excess = max((self.best_snr / floor) ** 2 - 1.0, 0.0)
+            self.expected_span = 2.0 * dm_w * math.sqrt(excess)
+            ref = min(max(self.expected_span, dm_step), len(dm_grid) * dm_step)
+            self.rho = self.span_dm / ref
+            self.dm_chi2 = self._curve_misfit(dm_grid, ip, dm_w, floor)
+
+    def _curve_misfit(
+        self, dm_grid: list[float], ip: int, dm_w: float, floor: float
+    ) -> float:
+        """Mean squared S/N residual of the trace against dispersion smearing.
+
+        The model is ``S0 / sqrt(1 + ((DM - DM0) / (s * dm_w))**2)`` centred on
+        the peak, with the width factor ``s`` free over ``DMFIT_SCALES`` (the
+        boxcar duty is coarse, and a pulse's effective width is not its
+        boxcar's).  Inside the contiguous run a present DM contributes
+        ``obs - model``; a DM the model puts above threshold but that has no
+        row is censored and contributes ``model - floor``.  Hits outside the
+        run are ignored.  Residuals are in S/N units, i.e. units of the noise.
+        """
+        best = float("inf")
+        s0, dm0 = self.best_snr, dm_grid[ip]
+        n = len(dm_grid)
+        for s in DMFIT_SCALES:
+            w = max(s * dm_w, 1e-12)
+            reach = w * math.sqrt(max((s0 / floor) ** 2 - 1.0, 0.0))
+            js = set(range(self.run_lo, self.run_hi + 1))
+            for j in range(n):
+                if abs(dm_grid[j] - dm0) < reach:
+                    js.add(j)
+            tot = 0.0
+            for j in js:
+                model = s0 / math.sqrt(1.0 + ((dm_grid[j] - dm0) / w) ** 2)
+                hit = self.hits.get(dm_grid[j]) if self.run_lo <= j <= self.run_hi else None
+                if hit is not None:
+                    r = hit[0] - model
+                else:
+                    r = max(model - floor, 0.0)
+                tot += r * r / (1.0 + (DMFIT_FRAC * model) ** 2)
+            best = min(best, tot / max(len(js), 1))
+        return best
 
 
 def build_detections(
@@ -335,6 +540,9 @@ def build_detections(
     within_tol: float,
     dm_index: dict[float, int],
     dm_grid: list[float],
+    info: ObsInfo | None = None,
+    within_bins: float | None = None,
+    dm_step: float = 1.0,
 ) -> list[Detection]:
     """Collapse one observation's candidates into per-frequency detections.
 
@@ -349,17 +557,28 @@ def build_detections(
     rows : list of (float, Row)
         Its candidates, each with its DM.
     within_tol : float
-        Fractional frequency tolerance for grouping DMs.
+        Fractional frequency tolerance for grouping DMs (used when T is unknown).
     dm_index : dict
         Each searched DM's index in the grid.
     dm_grid : list of float
         Every searched DM, in increasing order.
+    info : ObsInfo, optional
+        T, band and S/N floor of the observation.
+    within_bins : float, optional
+        Grouping tolerance in Fourier bins, used when ``info.T`` is known.
+    dm_step : float, optional
+        The (median) DM grid spacing.
 
     Returns
     -------
     list of Detection
     """
-    clusters = cluster_by_freq(rows, lambda dr: dr[1].freq, within_tol)
+    abs_tol = (
+        within_bins / info.T
+        if (within_bins is not None and info is not None and info.T)
+        else None
+    )
+    clusters = cluster_by_freq(rows, lambda dr: dr[1].freq, within_tol, abs_tol)
     dets = []
     for cl in clusters:
         det = Detection(obs=obs)
@@ -378,7 +597,7 @@ def build_detections(
             if row.known and row.snr > det.known_snr:
                 det.known = row.known
                 det.known_snr = row.snr
-        det.finalize(dm_index, dm_grid)
+        det.finalize(dm_index, dm_grid, info, dm_step)
         dets.append(det)
     return dets
 
@@ -409,6 +628,10 @@ class Signal:
     frac_edge: float = 0.0
     frac_single: float = 0.0
     frac_broadband: float = 0.0
+    rho_med: float | None = None  # median observed/expected DM span (band known)
+    chi2_med: float | None = None  # median S/N-vs-DM curve misfit (band known)
+    frac_untested: float = 0.0  # fraction of obs whose expected span exceeds the grid
+    frac_toobroad: float = 0.0  # fraction of obs with rho > RHO_BROAD
     deep: bool = False  # its strongest detection came from a deep pass
     known: str | None = None
     score: float = 0.0
@@ -461,6 +684,15 @@ class Signal:
             )
             / self.n_obs
         )
+        rhos = [d.rho for d in obs_dets if d.rho is not None]
+        if rhos:
+            self.rho_med = _median(rhos)
+            self.chi2_med = _median([d.dm_chi2 for d in obs_dets if d.dm_chi2 is not None])
+            self.frac_untested = (
+                sum(d.expected_span > d.grid_span for d in obs_dets if d.rho is not None)
+                / self.n_obs
+            )
+            self.frac_toobroad = sum(r > RHO_BROAD for r in rhos) / self.n_obs
 
 
 def _fmt_ducy(d: float | None) -> str:
@@ -582,7 +814,15 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
     sig.freq_coherence = coh
     c["persist"] = W_PERSIST * sig.n_obs * (0.2 + 0.8 * coh)
     c["strength"] = W_STRENGTH * math.log2(max(sig.sum_snr, 1.0)) * (0.3 + 0.7 * coh)
-    c["dm_extent"] = W_DMEXTENT * min(sig.median_ndms, DMEXTENT_CAP)
+    if sig.rho_med is not None:
+        # Band known: test the S/N-vs-DM curve against dispersion smearing.
+        # This is a penalty only: for a faint fast signal noise decorrelates
+        # across DM on the same scale a pulsar does, so a consistent curve is
+        # not evidence FOR a pulsar -- an inconsistent one is evidence against.
+        c["dm_fit"] = -P_DMFIT * (1.0 - math.exp(-((sig.chi2_med / DMFIT_CHI2) ** 2)))
+        c["too_broad"] = -P_TOOBROAD * sig.frac_toobroad
+    else:
+        c["dm_extent"] = W_DMEXTENT * min(sig.median_ndms, DMEXTENT_CAP)
     # A tight, consistent peak DM across observations (needs n_obs >= 2).
     if sig.n_obs >= 2:
         c["dm_consist"] = W_DMPEAK * math.exp(-((sig.dm_mad_steps / 3.0) ** 2))
@@ -591,8 +831,10 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
     # Tight frequency: an isolated-pulsar bonus; binaries (~1e-4) get a little.
     c["freq_consist"] = W_FREQ * coh
     c["edge"] = -P_EDGE * sig.frac_edge
-    c["broadband"] = -P_BROADBAND * sig.frac_broadband
-    c["single_dm"] = -P_SINGLEDM * sig.frac_single
+    if sig.chi2_med is None:
+        # Without the band, these stand in for the dispersion test.
+        c["broadband"] = -P_BROADBAND * sig.frac_broadband
+        c["single_dm"] = -P_SINGLEDM * sig.frac_single
     sig.components = c
     sig.score = sum(c.values())
     if sig.harmonic_of is not None:
@@ -616,29 +858,37 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
         flags.append("DM-inconsistent")
     if all(d.full_span for d in sig.dets.values()):
         flags.append("full-DM-span")
+    if sig.frac_toobroad > 0.5:
+        flags.append("DM-too-broad")
+    elif sig.chi2_med is not None and sig.chi2_med > DMFIT_CHI2:
+        flags.append("DM-misfit")
+    if sig.frac_untested > 0.5:
+        flags.append("DM-untested")
     if sig.harmonic_of is not None:
         flags.append("harm(%s of %.6fHz)" % (sig.harm_str, sig.harmonic_of.freq))
     sig.flags = flags
 
-    # Coarse class.
+    # Coarse class.  With the band known, "DM behaviour OK" is the curve fit;
+    # without it, spanning at least min_dms trials.
+    if sig.chi2_med is not None:
+        dm_ok = sig.chi2_med <= DMFIT_CHI2
+    else:
+        dm_ok = sig.median_ndms >= min_dms
     if sig.known:
         sig.klass = "known"
     elif sig.harmonic_of is not None:
         sig.klass = "harmonic"
-    elif sig.frac_edge > 0.5 or sig.frac_broadband > 0.5:
+    elif sig.frac_edge > 0.5 or sig.frac_broadband > 0.5 or sig.frac_toobroad > 0.5:
         sig.klass = "RFI-like"
     elif (
         sig.n_obs >= 3
         and sig.dm_mad_steps <= 3.0
         and sig.frac_edge == 0.0
-        and sig.median_ndms >= min_dms
+        and dm_ok
+        and sig.frac_untested <= 0.5
     ):
         sig.klass = "PULSAR?"
-    elif (
-        (sig.n_obs >= 2 or single_obs)
-        and sig.frac_edge < 0.5
-        and sig.median_ndms >= min_dms
-    ):
+    elif (sig.n_obs >= 2 or single_obs) and sig.frac_edge < 0.5 and dm_ok:
         sig.klass = "candidate"
     else:
         sig.klass = "weak"
@@ -647,6 +897,44 @@ def score_signal(sig: Signal, min_dms: int, single_obs: bool = False) -> None:
 # ----------------------------------------------------------------------------
 # Reporting -- text
 # ----------------------------------------------------------------------------
+def dm_trace(det: Detection, dm_grid: list[float], dm_step: float) -> str:
+    """One character per searched DM: the detection's S/N in fixed bands.
+
+    ``TRACE_EXPECT`` marks the first DM on each side of the peak beyond the
+    range dispersion predicts it should stay above threshold (only where that
+    DM is otherwise blank, and only when the band is known).
+    """
+    dm_index = {dm: i for i, dm in enumerate(dm_grid)}
+    chars = [" "] * len(dm_grid)
+    for dm, (snr, _f) in det.hits.items():
+        ch = " "
+        for edge, c in TRACE_BANDS:
+            if snr >= edge:
+                ch = c
+        chars[dm_index[dm]] = ch
+    if det.expected_span is not None and dm_step > 0:
+        ip = dm_index[det.best_dm]
+        k = int(math.floor(0.5 * det.expected_span / dm_step)) + 1
+        for j in (ip - k, ip + k):
+            if 0 <= j < len(chars) and chars[j] == " ":
+                chars[j] = TRACE_EXPECT
+    return "".join(chars)
+
+
+def _trace_ruler(dm_grid: list[float], dd: int) -> tuple[str, str]:
+    """Label and tick lines for the DM axis of `dm_trace` strings."""
+    n = len(dm_grid)
+    labw = max(len("%.*f" % (dd, dm)) for dm in (dm_grid[0], dm_grid[-1])) + 1
+    step = next((k for k in (1, 2, 5, 10, 20, 25, 50, 100, 200, 500) if k >= labw), n)
+    labels = [" "] * (n + labw)
+    ticks = ["-"] * n
+    for i in range(0, n, step):
+        ticks[i] = "+"
+        s = "%.*f" % (dd, dm_grid[i])
+        labels[i : i + len(s)] = list(s)
+    return "".join(labels).rstrip(), "".join(ticks)
+
+
 def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
     """Write the ranked signals as a text table.
 
@@ -689,53 +977,83 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
         )
     )
     p("# observations: %s" % ", ".join(obs_all))
-    p("#")
-    p(
-        "# %-5s %-9s %14s %12s %5s %5s %7s %8s %8s %8s %9s %7s  %s"
-        % (
-            "rank",
-            "class",
-            "freq(Hz)",
-            "P(ms)",
-            "#obs",
-            "#har",
-            "ducy%",
-            "sumS/N",
-            "maxS/N",
-            "peakDM",
-            "dMAD(st)",
-            "dffrac",
-            "flags",
-        )
-    )
-    for i, s in enumerate(signals, 1):
-        numharm = int(round(_median([d.numharm for d in s.dets.values()])))
+    dm_grid, dm_step = opts["dm_grid"], opts.get("dm_step", 1.0)
+    traces = len(dm_grid) > 1
+    if opts.get("band_note"):
+        p("# %s" % opts["band_note"])
+    if traces:
+        legend = ", ".join("'%s' >=%g" % (c, e) for e, c in TRACE_BANDS)
         p(
-            "%-7d %-9s %14.9f %12.4f %5d %5d %7s %8.1f %8.1f %8.*f %9.2f %7.1e  %s"
-            % (
-                i,
-                s.klass,
-                s.freq,
-                s.period_ms,
-                s.n_obs,
-                numharm,
-                _fmt_ducy(s.ducy_med),
-                s.sum_snr,
-                s.max_snr,
-                dd,
-                s.dm_med,
-                s.dm_mad_steps,
-                s.freq_frac_spread,
-                ";".join(s.flags),
+            "# S/N-vs-DM (last column): one character per searched DM, for the "
+            "signal's strongest observation: ' ' no row or <%g, %s"
+            % (TRACE_BANDS[0][0], legend)
+            + (
+                "; '%s' first DM past the span dispersion predicts" % TRACE_EXPECT
+                if opts.get("have_band")
+                else ""
             )
         )
+    p("#")
+    head = "# %-5s %-9s %14s %12s %5s %5s %7s %8s %8s %8s %9s %7s  " % (
+        "rank",
+        "class",
+        "freq(Hz)",
+        "P(ms)",
+        "#obs",
+        "#har",
+        "ducy%",
+        "sumS/N",
+        "maxS/N",
+        "peakDM",
+        "dMAD(st)",
+        "dffrac",
+    )
+    flag_strs = [";".join(s.flags) for s in signals]
+    fw = max([len("flags")] + [len(f) for f in flag_strs])
+    if traces:
+        lab, tick = _trace_ruler(dm_grid, dd)
+        pad = " " * (len(head) + fw + 2 - 1)
+        p("#" + pad + lab)
+        p("#" + pad + tick)
+        p(head + "%-*s  %s" % (fw, "flags", "S/N vs DM"))
+    else:
+        p(head + "flags")
+    for i, s in enumerate(signals, 1):
+        numharm = int(round(_median([d.numharm for d in s.dets.values()])))
+        line = "%-7d %-9s %14.9f %12.4f %5d %5d %7s %8.1f %8.1f %8.*f %9.2f %7.1e  " % (
+            i,
+            s.klass,
+            s.freq,
+            s.period_ms,
+            s.n_obs,
+            numharm,
+            _fmt_ducy(s.ducy_med),
+            s.sum_snr,
+            s.max_snr,
+            dd,
+            s.dm_med,
+            s.dm_mad_steps,
+            s.freq_frac_spread,
+        )
+        if traces:
+            best = max(s.dets.values(), key=lambda d: d.best_snr)
+            trace = dm_trace(best, dm_grid, dm_step)
+            p((line + "%-*s  %s" % (fw, flag_strs[i - 1], trace)).rstrip())
+        else:
+            p((line + flag_strs[i - 1]).rstrip())
         if opts["verbose"]:
             comp = "  ".join("%s=%+.1f" % (k, v) for k, v in s.components.items())
             p("        score=%.1f  [%s]" % (s.score, comp))
             for o in sorted(s.dets):
                 d = s.dets[o]
+                disp = (
+                    "  span=%.*f expected=%.*f rho=%.2f chi2=%.2f"
+                    % (dd, d.span_dm, dd, d.expected_span, d.rho, d.dm_chi2)
+                    if d.rho is not None
+                    else ""
+                )
                 p(
-                    "        %-14s peakDM=%.*f  S/N=%.1f  #DM=%d  DMrange=[%.*f,%.*f]%s"
+                    "        %-14s peakDM=%.*f  S/N=%.1f  #DM=%d  DMrange=[%.*f,%.*f]%s%s"
                     % (
                         o,
                         dd,
@@ -746,9 +1064,12 @@ def write_text(signals: list[Signal], opts: dict, out: TextIO) -> None:
                         d.dm_min,
                         dd,
                         d.dm_max,
+                        disp,
                         "  EDGE" if d.peak_at_edge else "",
                     )
                 )
+                if traces and len(s.dets) > 1:
+                    p("        %-14s [%s]" % ("", dm_trace(d, dm_grid, dm_step)))
     p("#")
     p(
         "# %d signals shown (of %d total; use --min-score / --top to adjust)."
@@ -1088,7 +1409,28 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--within-tol",
         type=float,
         default=1e-5,
-        help="fractional freq tolerance for grouping DMs within one obs",
+        help="fractional freq tolerance for grouping DMs within one obs, used "
+        "when the observation length is unknown (no .inf)",
+    )
+    ap.add_argument(
+        "--within-bins",
+        type=float,
+        default=2.0,
+        help="tolerance in Fourier bins (1/T) for grouping DMs within one obs, "
+        "used when T is known from the .inf beside the candidate files",
+    )
+    ap.add_argument(
+        "--band",
+        default=None,
+        metavar="LO,HI",
+        help="centre frequencies (MHz) of the lowest and highest channels, for "
+        "the dispersion test; overrides the .inf files",
+    )
+    ap.add_argument(
+        "--no-inf",
+        action="store_true",
+        help="do not read .inf files: fractional grouping and the trial-count "
+        "DM term (the behaviour before the dispersion test), unless --band",
     )
     ap.add_argument(
         "--cross-tol",
@@ -1172,8 +1514,16 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     # Parse everything; collect the DM grid and per-obs (dm, row) lists.
     by_obs: dict[str, list[tuple[float, Row]]] = {}
+    obs_info: dict[str, ObsInfo] = {}
     dm_set = set()
     nfiles = 0
+    band = None
+    if args.band:
+        try:
+            band = tuple(float(x) for x in args.band.split(","))
+            assert len(band) == 2 and 0 < band[0] < band[1]
+        except (ValueError, AssertionError):
+            ap.error("--band wants LO,HI in MHz, LO < HI")
     for path in files:
         info = parse_name(path, regex)
         if info is None:
@@ -1186,6 +1536,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         nfiles += 1
         dm_set.add(dm)
         by_obs.setdefault(obs, []).extend((dm, r) for r in rows)
+        oi = obs_info.setdefault(obs, ObsInfo())
+        oi.snr_floor = min(oi.snr_floor, min(r.snr for r in rows))
+        if not args.no_inf and oi.T is None:
+            got = read_inf(inf_path_for(path))
+            if got is not None:
+                oi.T, oi.nu_lo, oi.nu_hi = got.T, got.nu_lo, got.nu_hi
+    for oi in obs_info.values():
+        if band:
+            oi.nu_lo, oi.nu_hi = band
 
     if not by_obs:
         ap.error("no candidates parsed from the input files")
@@ -1193,12 +1552,34 @@ def main(argv: Sequence[str] | None = None) -> None:
     dm_grid = sorted(dm_set)
     dm_index = {dm: i for i, dm in enumerate(dm_grid)}
     dm_step = _median([b - a for a, b in zip(dm_grid[:-1], dm_grid[1:])]) or 1.0
+    n_band = sum(oi.sweep is not None for oi in obs_info.values())
+    n_T = sum(oi.T is not None for oi in obs_info.values())
+    band_note = (
+        "dispersion test: band known for %d of %d observations; DM grouping in "
+        "Fourier bins (%g) for %d" % (n_band, len(obs_info), args.within_bins, n_T)
+    )
+    if n_band:
+        b0 = next(oi for oi in obs_info.values() if oi.sweep is not None)
+        band_note += "  [e.g. %.1f-%.1f MHz: %.2f ms per unit DM across the band]" % (
+            b0.nu_lo,
+            b0.nu_hi,
+            1e3 * b0.sweep,
+        )
 
     # Stage 1: detections per observation.
     detections = []
     for obs, rows in by_obs.items():
         detections.extend(
-            build_detections(obs, rows, args.within_tol, dm_index, dm_grid)
+            build_detections(
+                obs,
+                rows,
+                args.within_tol,
+                dm_index,
+                dm_grid,
+                info=obs_info.get(obs),
+                within_bins=None if args.no_inf else args.within_bins,
+                dm_step=dm_step,
+            )
         )
 
     # Stage 2: link across observations.
@@ -1231,6 +1612,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         verbose=args.verbose,
         ntotal=ntotal,
         html_top=args.html_top,
+        dm_step=dm_step,
+        have_band=n_band > 0,
+        band_note=band_note,
     )
 
     if args.output:

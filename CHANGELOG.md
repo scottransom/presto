@@ -1,4 +1,19 @@
 ## Development (unreleased, since v6.4.0):
+ * **`coherent_sift.py` scores DM behaviour against dispersion, and prints S/N-vs-DM
+   traces.**  When the observing band is known (from the `.inf` beside each `.cohout`, or
+   `--band LO,HI`), each candidate's S/N-vs-DM curve is fit to dispersion smearing of a
+   pulse of its period and duty cycle, and a poor fit is penalised.  A good fit earns
+   nothing, because faint noise varies across DM on the same scale as a pulsar.  Spans
+   more than 4x what dispersion allows are flagged `DM-too-broad` and classed RFI-like.
+   Slow signals that would cover the whole DM grid even if real are flagged
+   `DM-untested`.  Within one observation, DMs are grouped by a tolerance in Fourier
+   bins (`--within-bins`, default 2) when T is known.  Without a band, or with
+   `--no-inf`, the old trial-count scoring is used.  The text report gains a last
+   column with one character per searched DM (`.:+*#` at S/N 5, 6, 7, 8 and 10, and
+   `|` where dispersion predicts the S/N should fall to threshold) under a DM ruler,
+   whenever there is more than one DM.  On a 60-DM MeerKAT globular-cluster search a
+   known faint MSP moved from rank 3901 to 12, and two RFI signals in the top 20 fell
+   to the bottom.
  * **`accelsearch`: a new rule for removing harmonically related candidates.**  It used to
    remove a weaker candidate within 1.5 bins of n or 1/n times a stronger one (n up to 16),
    or of one of 23 fixed fractions.  That merged unrelated candidates by chance at low
