@@ -350,18 +350,23 @@ void cs_remove_harmonics(cs_candlist *l, int numharm, double tol);
 int cs_harm_numharm(double r, int numharm);
 #define CS_HARM_TOL 0.25
 /* Drop candidates whose refolded profile (cs_candidate_profile's harmonics)
- * is dominated by one high harmonic: its strongest harmonic is number minharm
- * or above and has more than ratio times the power of the strongest of
- * harmonics 1..nlow (so of each of them: one harmonic zapped by RFI excision
- * cannot trigger it).  These are almost always a strong signal (a bright
- * pulsar's fundamental or harmonics, or RFI) landing on a high harmonic of a
- * slow trial, which folds into a profile of many identical peaks.  Keeps the
- * list's order; returns the number dropped. */
+ * is a comb of many identical peaks.  A candidate is flagged when its
+ * strongest harmonic t is number minharm or above and has more than ratio
+ * times the power of the strongest of harmonics 1..nlow (so of each of them:
+ * one harmonic zapped by RFI excision cannot trigger it).  It is dropped only
+ * if, for some divisor d >= mindiv of t, refolding without the multiples of d
+ * leaves less than keepfrac of the S/N: a d-peak comb falls to noise, a
+ * pulse-like profile whose top harmonic is a noise fluke does not.  Combs are
+ * almost always a strong signal (a bright pulsar's fundamental or harmonics,
+ * or RFI) landing on a high harmonic of a slow trial.  Keeps the list's order;
+ * returns the number dropped. */
 long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm,
-                        double ratio);
+                        double ratio, int mindiv, double keepfrac);
 #define CS_PERIODIC_NLOW 4
 #define CS_PERIODIC_MINHARM 7
 #define CS_PERIODIC_RATIO 8.0
+#define CS_PERIODIC_MINDIV 5
+#define CS_PERIODIC_KEEPFRAC 0.7
 /* Drop candidates of l harmonically related (as in cs_remove_harmonics, an
  * identical frequency included) to a stronger candidate of ref, typically the
  * default search's list when l is a -deep pass's.  Keeps the list's order;

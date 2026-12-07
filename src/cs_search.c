@@ -523,8 +523,61 @@ int cs_candidate_profile(const cs_fft *fft, double r, int nharm, double *prof)
     return nbins;
 }
 
+/* Best boxcar S/N (widths 1, 2, 3, 4 and 6, any phase) of the fold of
+ * harmonics xr/xi[1..H] with every multiple of d left out (d = 0: none), each
+ * width normalised by the exact noise sd of the harmonics kept.  The fold is
+ * the search's own, 2H bins with harmonic H its Nyquist term (real part only),
+ * so var(S_w) = sum_{h<H} 2|G_h(w)|^2 + |G_H(w)|^2 / 2 with
+ * G_h(w) = sum_{t<w} exp(2 pi i h t / 2H).  The bin count matters: how a narrow
+ * comb's peaks fall on the phase grid sets its best boxcar.  The scale is
+ * arbitrary but common to every d.  CoherentSearch.jl's comb_snr(). */
+static double comb_snr(const double *xr, const double *xi, int H, int d, double *prof)
+{
+    static const int widths[] = { 1, 2, 3, 4, 6 };
+    const int nb = 2 * H;
+    for (int j = 0; j < nb; j++)
+        prof[j] = 0.0;
+    for (int h = 1; h <= H; h++) {
+        if (d > 0 && h % d == 0)
+            continue;
+        const double g = h < H ? 2.0 : 1.0;
+        for (int j = 0; j < nb; j++) {
+            const double ph = M_PI * 2.0 * h * j / nb;
+            prof[j] += g * (xr[h] * cos(ph) - xi[h] * sin(ph));
+        }
+    }
+    double best = -INFINITY;
+    for (int iw = 0; iw < (int) (sizeof(widths) / sizeof(widths[0])); iw++) {
+        const int w = widths[iw];
+        if (w >= nb)
+            break;
+        double var = 0.0;
+        for (int h = 1; h <= H; h++) {
+            if (d > 0 && h % d == 0)
+                continue;
+            const double gh = sin(M_PI * h * w / nb) / sin(M_PI * h / nb);
+            var += (h < H ? 2.0 : 0.5) * gh * gh;
+        }
+        if (!(var > 0.0))
+            continue;
+        double sw = 0.0;
+        for (int t = 0; t < w; t++)
+            sw += prof[t];
+        double top = sw;
+        for (int j = 1; j < nb; j++) {      /* slide the window around the circle */
+            sw += prof[(j - 1 + w) % nb] - prof[j - 1];
+            if (sw > top)
+                top = sw;
+        }
+        const double snr = top / sqrt(var);
+        if (snr > best)
+            best = snr;
+    }
+    return best;
+}
+
 long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm,
-                        double ratio)
+                        double ratio, int mindiv, double keepfrac)
 {
     long nk = 0;
     for (long i = 0; i < l->n; i++) {
@@ -545,7 +598,20 @@ long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm
                     toph = h;
                 }
             }
-            bad = toph >= minharm && topmax > ratio * lowmax;
+            if (toph >= minharm && topmax > ratio * lowmax) {
+                /* Flagged.  A d-peak comb has all its power at multiples of d,
+                 * so without them it falls to noise; a pulse-like profile loses
+                 * only one harmonic in d.  Drop it only if, for some divisor
+                 * d >= mindiv of the top harmonic, the fold without the
+                 * multiples of d keeps less than keepfrac of the S/N. */
+                double *prof = malloc(2 * H * sizeof(double));
+                const double full = comb_snr(xr, xi, H, 0, prof);
+                bad = !(full > 0.0);
+                for (int d = mindiv; d <= toph && !bad; d++)
+                    if (toph % d == 0)
+                        bad = comb_snr(xr, xi, H, d, prof) < keepfrac * full;
+                free(prof);
+            }
             free(xr);
             free(xi);
         }

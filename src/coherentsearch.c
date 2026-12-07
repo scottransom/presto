@@ -244,7 +244,8 @@ int main(int argc, char *argv[])
         }
         if (!cmd->noperiodicP)
             nperiodic = cs_remove_periodic(&fft, &cands, CS_PERIODIC_NLOW,
-                                           CS_PERIODIC_MINHARM, CS_PERIODIC_RATIO);
+                                           CS_PERIODIC_MINHARM, CS_PERIODIC_RATIO,
+                                           CS_PERIODIC_MINDIV, CS_PERIODIC_KEEPFRAC);
         /* A deep pass drops what the default search of the same file already
          * found more strongly (e.g. a bright pulsar's subharmonics, whose
          * fundamental is above the deep band). */

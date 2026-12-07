@@ -602,6 +602,43 @@ def test_c_remove_periodic(tmp_path):
     assert any(abs(float(r[2]) * 3 - r0 / (n * dt)) < 1e-3 for r in kept), kept
 
 
+def test_c_remove_periodic_keeps_pulse(tmp_path):
+    """A narrow pulse whose 10th harmonic a noise spike has quadrupled trips the
+    power test (harmonic 10 has 16x the power of each of 1-4), but refolded
+    without the multiples of 5 or 10 it keeps ~0.76 of its S/N, so it is not a
+    comb and is kept.  The power test alone dropped such pulses (CoherentSearch.jl
+    Monte Carlo realisation 4662)."""
+    exe = _cs_dump().parent / "coherentsearch"
+    n, dt, r0, a = 2**18, 1e-3, 400, 6.0
+    rng = np.random.default_rng(20261207)
+    amps = (rng.standard_normal(n // 2) + 1j * rng.standard_normal(n // 2)) / np.sqrt(2)
+    for h in range(1, 17):
+        amps[h * r0] += 4 * a if h == 10 else a
+    amps[0] = 0.0
+    amps.astype(np.complex64).tofile(tmp_path / "pulse.fft")
+    (tmp_path / "pulse.inf").write_text(
+        " Data file name without suffix          =  pulse\n"
+        " Telescope used                         =  None (Artificial Data Set)\n"
+        f" Number of bins in the time series      =  {n}\n"
+        f" Width of each time series bin (sec)    =  {dt}\n"
+        " Any breaks in the data? (1 yes, 0 no)  =  0\n"
+        " Data analyzed by                       =  test_coherentsearch.py\n"
+        " Any additional notes:\n"
+        "    White noise plus a pulse with one spiked harmonic.\n"
+    )
+    f0 = r0 / (n * dt)
+    args = [str(exe), "-noprogress", "-lofreq", "1.4", "-hifreq", "1.7", "pulse.fft"]
+    subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, text=True)
+    rows = [
+        ln.split()
+        for ln in (tmp_path / "pulse.cohout").read_text().splitlines()
+        if not ln.startswith("#")
+    ]
+    best = max(rows, key=lambda r: float(r[1]))
+    assert abs(float(best[2]) - f0) < 0.5 / (n * dt), rows  # the pulse, kept
+    assert int(best[4]) >= 10, best  # folded deep enough to include harmonic 10
+
+
 def test_c_sigma_check(tmp_path):
     """The normalisation check ignores red noise left at low frequencies (it
     looks at bins 10000-19999) but still flags a spectrum that is not

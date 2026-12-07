@@ -39,7 +39,7 @@ Int -numharm numharm    {Highest harmonic number when collapsing harmonically re
 	-r 1 1024  -d 16
 Flag -noremove noremove {Do not collapse near-identical candidates}
 Flag -noharmremove noharmremove {Do not collapse harmonically related candidates}
-Flag -noperiodic noperiodic {Keep candidates whose profile is dominated by one high harmonic (harmonic 7 or above, with over 8x the power of each of harmonics 1-4)}
+Flag -noperiodic noperiodic {Keep candidates whose profile is a comb of many identical peaks (one high harmonic dominates, and the S/N falls away without its multiples)}
 Int -blocksize blocksize {Trial fundamentals per chunk} \
 	-r 1 oo  -d 2048
 String -o outfile       {Output candidate file name (single input file only; default: <input>.cohout beside it)}
@@ -108,13 +108,16 @@ equally deterministic.
 Candidates above
 .B -threshold
 are collapsed (near-identical frequencies, then harmonically related
-ones).  Those whose refolded profile is dominated by a single high
-harmonic (the strongest is harmonic 7 or above, with over 8 times the
-power of each of harmonics 1 to 4) are then dropped, unless
+ones).  Those whose refolded profile is a comb of many identical peaks
+are then dropped, unless
 .B -noperiodic
-is given.  Such a profile is a comb of identical peaks: almost always a
-strong signal, such as a bright pulsar or its harmonics, landing on a high
-harmonic of a slow trial.  The strongest
+is given.  A candidate is tested when its strongest harmonic t is
+harmonic 7 or above, with over 8 times the power of each of harmonics 1
+to 4.  It is dropped if, for some divisor d >= 5 of t, refolding without
+the multiples of d leaves less than 0.7 of its S/N: a d-peak comb falls
+to noise, while a pulse whose top harmonic is a noise fluke keeps most of
+its S/N.  Such combs are almost always a strong signal, such as a bright
+pulsar or its harmonics, landing on a high harmonic of a slow trial.  The strongest
 .B -ncands
 are written to
 .IR <input>.cohout ,

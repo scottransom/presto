@@ -79,7 +79,7 @@ static Cmdline cmd = {
     /* noremoveP = */ 0,
     /***** -noharmremove: Do not collapse harmonically related candidates */
     /* noharmremoveP = */ 0,
-    /***** -noperiodic: Keep candidates whose profile is dominated by one high harmonic (harmonic 7 or above, with over 8x the power of each of harmonics 1-4) */
+    /***** -noperiodic: Keep candidates whose profile is a comb of many identical peaks (one high harmonic dominates, and the S/N falls away without its multiples) */
     /* noperiodicP = */ 0,
     /***** -blocksize: Trial fundamentals per chunk */
     /* blocksizeP = */ 1,
@@ -479,7 +479,7 @@ void showOptionValues(void)
         printf("-noharmremove found:\n");
     }
 
-    /***** -noperiodic: Keep candidates whose profile is dominated by one high harmonic (harmonic 7 or above, with over 8x the power of each of harmonics 1-4) */
+    /***** -noperiodic: Keep candidates whose profile is a comb of many identical peaks (one high harmonic dominates, and the S/N falls away without its multiples) */
     if (!cmd.noperiodicP) {
         printf("-noperiodic not found.\n");
     } else {
@@ -613,7 +613,7 @@ void usage(void)
     fputs("                    default: `16'\n", stderr);
     fputs("         -noremove: Do not collapse near-identical candidates\n", stderr);
     fputs("     -noharmremove: Do not collapse harmonically related candidates\n", stderr);
-    fputs("       -noperiodic: Keep candidates whose profile is dominated by one high harmonic (harmonic 7 or above, with over 8x the power of each of harmonics 1-4)\n", stderr);
+    fputs("       -noperiodic: Keep candidates whose profile is a comb of many identical peaks (one high harmonic dominates, and the S/N falls away without its multiples)\n", stderr);
     fputs("        -blocksize: Trial fundamentals per chunk\n", stderr);
     fputs("                    1 int value between 1 and oo\n", stderr);
     fputs("                    default: `2048'\n", stderr);

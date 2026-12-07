@@ -68,7 +68,7 @@ typedef struct s_Cmdline {
   int noremoveP;
   /***** -noharmremove: Do not collapse harmonically related candidates */
   int noharmremoveP;
-  /***** -noperiodic: Keep candidates whose profile is dominated by one high harmonic (harmonic 7 or above, with over 8x the power of each of harmonics 1-4) */
+  /***** -noperiodic: Keep candidates whose profile is a comb of many identical peaks (one high harmonic dominates, and the S/N falls away without its multiples) */
   int noperiodicP;
   /***** -blocksize: Trial fundamentals per chunk */
   int blocksizeP;

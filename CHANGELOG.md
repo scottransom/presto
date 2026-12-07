@@ -1,4 +1,16 @@
 ## Development (unreleased, since v6.4.0):
+ * **`coherentsearch` no longer drops faint narrow pulsars as combs.**  The comb filter
+   flagged a candidate when one high harmonic (7 or above) had over 8 times the power of
+   each of harmonics 1-4.  A faint narrow pulse spreads its power thinly over many
+   harmonics, so chance trips that test: in simulations it removed up to 3.4% of pulsars
+   at 0.3% duty cycle and S/N 6, and 2.3% at S/N 10.  Now a flagged candidate is dropped
+   only if, for some divisor d >= 5 of its strongest harmonic, refolding without the
+   multiples of d leaves less than 0.7 of its S/N.  A d-peak comb has all its power at
+   those multiples and falls to noise, while a pulse loses only one harmonic in d.
+   Simulated pulse shapes (single, interpulse, multi-component and scattered, 0.3-30% duty)
+   are now removed at most 0.3% of the time, and combs of 7-40 peaks exactly as often as
+   before.  On a MeerKAT globular-cluster search with two bright slow pulsars unmasked,
+   342 of the 344 old removals at S/N >= 6 still go.  Same change as CoherentSearch.jl.
  * **`coherent_sift.py` links observations by chance probability, not by count.**  A
    search over many DMs leaves tens of thousands of noise detections per observation, so
    matches between two candidate lists are common, and being "seen twice" used to earn
