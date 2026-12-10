@@ -31,13 +31,21 @@ static char *output_name(const char *infile, const char *outdir, const char *suf
     return out;
 }
 
-/* The candidate file for infile: -o if given, else <input>.cohout (or
- * <input>_deep.cohout with -deep). */
+/* The default candidate file's suffix: .cohout, with _dips and then _deep
+ * before it for -dips and -deep.  The _dips tag keeps a dips search from
+ * overwriting a pulse search of the same file. */
+static const char *cohout_suffix(int dips, int deep)
+{
+    return dips ? (deep ? "_dips_deep.cohout" : "_dips.cohout")
+                : (deep ? "_deep.cohout" : ".cohout");
+}
+
+/* The candidate file for infile: -o if given, else <input><cohout_suffix>. */
 static char *cohout_name(const Cmdline *cmd, const char *infile)
 {
     return cmd->outfileP ? strdup(cmd->outfile)
                          : output_name(infile, cmd->outdirP ? cmd->outdir : NULL,
-                                       cmd->deepP ? "_deep.cohout" : ".cohout");
+                                       cohout_suffix(cmd->dipsP, cmd->deepP));
 }
 
 /* Whether option opt was given on the command line (the parser marks options
@@ -60,7 +68,7 @@ static void plot(const Cmdline *cmd, const cs_fft *fft, const cs_candlist *l,
         cohnm[len - 7] = '\0';
     char *stem = malloc(strlen(cohnm) + 16);
     sprintf(stem, "%s_cohout", cohnm);
-    const int ret = cs_plot_candidates(fft, l, p->nharms, p->threshold, infile, stem);
+    const int ret = cs_plot_candidates(fft, l, p->nharms, p->threshold, p->dips, infile, stem);
     if (ret >= 0 && l->n > 0)
         printf("\nPlotted %ld candidates to '%s.ps'%s\n", l->n, stem,
                ret ? " (and _NN.png)" : "");
@@ -142,6 +150,7 @@ int main(int argc, char *argv[])
     p.hidr = cmd->hidr;
     p.threshold = cmd->threshold;
     p.sigma_measured = cmd->measuredsigmaP;
+    p.dips = cmd->dipsP;
     cs_set_decimations(&p, cmd->maxdecim);
 
     /* Plans and workspaces do not depend on the file, so build them once.
@@ -203,6 +212,8 @@ int main(int argc, char *argv[])
             printf("  Measuring chunk sigmas\n");
         if (cmd->deepP)
             printf("  Deep pass (-deep)\n");
+        if (p.dips)
+            printf("  Searching for dips: negative-going boxcars (-dips)\n");
         cs_hplan *plans = cs_build_plans(&p, band.r_lo);
         if (cmd->verboseP) {
             long long nchunks;
@@ -245,13 +256,14 @@ int main(int argc, char *argv[])
         if (!cmd->noperiodicP)
             nperiodic = cs_remove_periodic(&fft, &cands, CS_PERIODIC_NLOW,
                                            CS_PERIODIC_MINHARM, CS_PERIODIC_RATIO,
-                                           CS_PERIODIC_MINDIV, CS_PERIODIC_KEEPFRAC);
+                                           CS_PERIODIC_MINDIV, CS_PERIODIC_KEEPFRAC, p.dips);
         /* A deep pass drops what the default search of the same file already
          * found more strongly (e.g. a bright pulsar's subharmonics, whose
          * fundamental is above the deep band). */
         char *refnm = NULL;
         if (cmd->deepP && !cmd->noharmremoveP) {
-            refnm = output_name(infile, cmd->outdirP ? cmd->outdir : NULL, ".cohout");
+            refnm = output_name(infile, cmd->outdirP ? cmd->outdir : NULL,
+                                cohout_suffix(p.dips, 0));
             char *outnm = cohout_name(cmd, infile);
             if (strcmp(outnm, refnm) != 0 && access(refnm, R_OK) == 0) {
                 cs_candlist ref = { 0 };
@@ -270,6 +282,8 @@ int main(int argc, char *argv[])
 
         char *outnm = cohout_name(cmd, infile);
         FILE *out = chkfopen(outnm, "w");
+        if (p.dips)
+            fprintf(out, "%s\n", CS_DIPS_MARKER);
         cs_write_cohout(&cands, out);
         fclose(out);
 

@@ -14,6 +14,7 @@ Int -ncpus   ncpus      {Number of processors to use with OpenMP} \
 	-r 1 oo  -d 1
 Flag -perfinfo perfinfo {Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit}
 Flag -deep deep         {Deep pass for slow, very narrow pulses: -nharms 120 -maxdecim 12 -hifreq 5 unless those are given, writing <input>_deep.cohout}
+Flag -dips dips         {Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips}
 Double -threshold threshold {S/N cutoff for candidates} \
 	-r 0.0 oo  -d 8.0
 Int -nharms  nharms     {Number of harmonics to sum coherently (60 is divisible by 2-6, so it decimates evenly)} \

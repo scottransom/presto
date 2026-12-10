@@ -8,7 +8,7 @@
 .\" Remove a pair to hand-edit that section instead.
 .\"
 .\" cligPart TITLE
-.TH "coherentsearch" 1 "05Dec26" "pyCLIG-manuals" "Programmer's Manual"
+.TH "coherentsearch" 1 "10Dec26" "pyCLIG-manuals" "Programmer's Manual"
 .\" cligPart TITLE end
 
 .\" cligPart NAME
@@ -22,6 +22,7 @@ coherentsearch \- Search normalised FFTs for pulsars by coherently summing many 
 [-ncpus ncpus]
 [-perfinfo]
 [-deep]
+[-dips]
 [-threshold threshold]
 [-nharms nharms]
 [-maxdecim maxdecim]
@@ -60,6 +61,8 @@ Default: `1'
 Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit.
 .IP -deep
 Deep pass for slow, very narrow pulses: -nharms 120 -maxdecim 12 -hifreq 5 unless those are given, writing <input>_deep.cohout.
+.IP -dips
+Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips.
 .IP -threshold
 S/N cutoff for candidates,
 .br

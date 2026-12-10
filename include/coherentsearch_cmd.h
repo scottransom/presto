@@ -18,6 +18,8 @@ typedef struct s_Cmdline {
   int perfinfoP;
   /***** -deep: Deep pass for slow, very narrow pulses: -nharms 120 -maxdecim 12 -hifreq 5 unless those are given, writing <input>_deep.cohout */
   int deepP;
+  /***** -dips: Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips */
+  int dipsP;
   /***** -threshold: S/N cutoff for candidates */
   int thresholdP;
   double threshold;

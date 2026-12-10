@@ -182,6 +182,10 @@ _PALETTE = [
 # taken as given.
 CAND_GLOB = "*.cohout"
 DEEP_SUFFIX = "_deep.cohout"
+# A dips (negative-going boxcar) search tags its stem: ``<stem>_dips.cohout``
+# and ``<stem>_dips_deep.cohout``.  Its S/N is the dip's, so a bare directory
+# skips such files; name them explicitly to sift them.
+DIPS_TAG = "_dips"
 
 
 # ----------------------------------------------------------------------------
@@ -249,6 +253,16 @@ def is_deep(path: str) -> bool:
     return os.path.basename(path).endswith(DEEP_SUFFIX)
 
 
+def _cand_stem(path: str) -> str:
+    """path without ``_deep.cohout`` or its extension."""
+    return path[: -len(DEEP_SUFFIX)] if is_deep(path) else os.path.splitext(path)[0]
+
+
+def is_dips(path: str) -> bool:
+    """Whether path is from a dips search (``*_dips.cohout``, ``*_dips_deep.cohout``)."""
+    return _cand_stem(path).endswith(DIPS_TAG)
+
+
 @dataclass
 class ObsInfo:
     """What the dispersion test needs about one observation.
@@ -278,7 +292,9 @@ class ObsInfo:
 
 def inf_path_for(path: str) -> str:
     """The PRESTO ``.inf`` expected beside a candidate file."""
-    stem = path[: -len(DEEP_SUFFIX)] if is_deep(path) else os.path.splitext(path)[0]
+    stem = _cand_stem(path)
+    if stem.endswith(DIPS_TAG):
+        stem = stem[: -len(DIPS_TAG)]
     return stem + ".inf"
 
 
@@ -1595,7 +1611,9 @@ def gather_files(paths: Sequence[str], deep: bool = True) -> list[str]:
     files = []
     for p in paths:
         if os.path.isdir(p):
-            files.extend(sorted(glob.glob(os.path.join(p, CAND_GLOB))))
+            files.extend(
+                f for f in sorted(glob.glob(os.path.join(p, CAND_GLOB))) if not is_dips(f)
+            )
         else:
             g = sorted(glob.glob(p))
             files.extend(g if g else [p])
@@ -1624,7 +1642,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "paths",
         nargs="+",
         help="candidate files, globs, and/or directories (a directory is searched "
-        "for %s)" % CAND_GLOB,
+        "for %s, skipping dips-search *_dips*.cohout files)" % CAND_GLOB,
     )
     ap.add_argument(
         "--regex",

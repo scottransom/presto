@@ -29,6 +29,8 @@ static Cmdline cmd = {
     /* perfinfoP = */ 0,
     /***** -deep: Deep pass for slow, very narrow pulses: -nharms 120 -maxdecim 12 -hifreq 5 unless those are given, writing <input>_deep.cohout */
     /* deepP = */ 0,
+    /***** -dips: Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips */
+    /* dipsP = */ 0,
     /***** -threshold: S/N cutoff for candidates */
     /* thresholdP = */ 1,
     /* threshold = */ 8.0,
@@ -326,6 +328,13 @@ void showOptionValues(void)
         printf("-deep found:\n");
     }
 
+    /***** -dips: Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips */
+    if (!cmd.dipsP) {
+        printf("-dips not found.\n");
+    } else {
+        printf("-dips found:\n");
+    }
+
     /***** -threshold: S/N cutoff for candidates */
     if (!cmd.thresholdP) {
         printf("-threshold not found.\n");
@@ -571,13 +580,14 @@ void showOptionValues(void)
 
 void usage(void)
 {
-    fputs("   [-ncpus ncpus] [-perfinfo] [-deep] [-threshold threshold] [-nharms nharms] [-maxdecim maxdecim] [-lofreq lofreq] [-lobin lobin] [-hifreq hifreq] [-hidr hidr] [-m m] [-measuredsigma] [-ncands ncands] [-drtol drtol] [-numharm numharm] [-noremove] [-noharmremove] [-noperiodic] [-blocksize blocksize] [-o outfile] [-outdir outdir] [-plot] [-replot] [-rewrite] [-noprogress] [-verbose] [--] [infile ...]\n", stderr);
+    fputs("   [-ncpus ncpus] [-perfinfo] [-deep] [-dips] [-threshold threshold] [-nharms nharms] [-maxdecim maxdecim] [-lofreq lofreq] [-lobin lobin] [-hifreq hifreq] [-hidr hidr] [-m m] [-measuredsigma] [-ncands ncands] [-drtol drtol] [-numharm numharm] [-noremove] [-noharmremove] [-noperiodic] [-blocksize blocksize] [-o outfile] [-outdir outdir] [-plot] [-replot] [-rewrite] [-noprogress] [-verbose] [--] [infile ...]\n", stderr);
     fputs("      Search normalised FFTs for pulsars by coherently summing many harmonics and scoring the folded profiles with boxcar matched filters.\n", stderr);
     fputs("            -ncpus: Number of processors to use with OpenMP\n", stderr);
     fputs("                    1 int value between 1 and oo\n", stderr);
     fputs("                    default: `1'\n", stderr);
     fputs("         -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit\n", stderr);
     fputs("             -deep: Deep pass for slow, very narrow pulses: -nharms 120 -maxdecim 12 -hifreq 5 unless those are given, writing <input>_deep.cohout\n", stderr);
+    fputs("             -dips: Search for negative-going boxcars (dips: transits, eclipses) instead of pulses, writing <input>_dips.cohout (_dips_deep.cohout with -deep).  Every interpolated amplitude is negated, at no extra cost, so the S/N is that of the dip; plots show the dips as dips\n", stderr);
     fputs("        -threshold: S/N cutoff for candidates\n", stderr);
     fputs("                    1 double value between 0.0 and oo\n", stderr);
     fputs("                    default: `8.0'\n", stderr);
@@ -628,7 +638,7 @@ void usage(void)
     fputs("          -verbose: Report the trial grid and chunking before searching\n", stderr);
     fputs("            infile: Input '.fft' file(s), each with a matching '.inf' file.  They should be normalised (e.g. by rednoise) so that Fourier powers have mean 1\n", stderr);
     fputs("                    0...16384 values\n", stderr);
-    fputs("  CLI code generated: 05Dec26\n", stderr);
+    fputs("  CLI code generated: 10Dec26\n", stderr);
     fputs("  ", stderr);
     exit(EXIT_FAILURE);
 }
@@ -665,6 +675,11 @@ Cmdline *parseCmdline(int argc, char **argv)
 
         if (0 == strcmp("-deep", argv[i])) {
             cmd.deepP = 1;
+            continue;
+        }
+
+        if (0 == strcmp("-dips", argv[i])) {
+            cmd.dipsP = 1;
             continue;
         }
 

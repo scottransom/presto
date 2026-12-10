@@ -18,6 +18,7 @@ void cs_default_params(cs_params *p, int maxdecim)
     p->boxcar_fsp = 1.5;
     p->boxcar_maxfrac = 0.3;
     p->sigma_measured = 0;
+    p->dips = 0;
     cs_set_decimations(p, maxdecim);
 }
 
@@ -203,6 +204,7 @@ cs_hplan *cs_build_plans(const cs_params *p, double r_lo)
         hp->rfloor0 = (long long) floor(hr);
         hp->dr0 = hr - (double) hp->rfloor0;
         hp->dh = h * lodr;
+        hp->dips = p->dips;
         if (!rational) {
             hp->P = 0;
             hp->q = 1;
@@ -231,7 +233,7 @@ cs_hplan *cs_build_plans(const cs_params *p, double r_lo)
             float *w = hp->W + (size_t) pp * m;
             if (dr == 0.0) {
                 /* r is exactly a Fourier bin: the kernel is a delta on it. */
-                hp->A[pp].r = 1.0f;
+                hp->A[pp].r = p->dips ? -1.0f : 1.0f;
                 hp->A[pp].i = 0.0f;
                 for (int i = 0; i < m; i++)
                     w[i] = (i == m2 - 1) ? 1.0f : 0.0f;
@@ -240,6 +242,14 @@ cs_hplan *cs_build_plans(const cs_params *p, double r_lo)
                 double s = sin(M_PI * dr) / M_PI;
                 hp->A[pp].r = (float) (s * cos(M_PI * dr));
                 hp->A[pp].i = (float) (-s * sin(M_PI * dr));
+                /* -dips: folding is linear, so negating every amplitude negates
+                 * every profile and the positive-boxcar search finds dips.
+                 * Tabulated once, so it costs nothing per trial, and exact:
+                 * a -dips search equals a search of the negated .fft. */
+                if (p->dips) {
+                    hp->A[pp].r = -hp->A[pp].r;
+                    hp->A[pp].i = -hp->A[pp].i;
+                }
                 for (int i = 0; i < m; i++)
                     w[i] = (float) (1.0 / (dr - (i + 1 - m2)));
             }
@@ -315,6 +325,10 @@ static void fill_row_slow(const cs_hplan *hp, const cs_fft *fft, long long t0, i
         fcomplex *o = out + (size_t) j * stride;
         if (dr == 0.0) {
             *o = fft->amps[fb];
+            if (hp->dips) {
+                o->r = -o->r;
+                o->i = -o->i;
+            }
             continue;
         }
         double sre = 0.0, sim = 0.0;
@@ -325,6 +339,10 @@ static void fill_row_slow(const cs_hplan *hp, const cs_fft *fft, long long t0, i
             sim += w * fft->amps[fb + jj].i;
         }
         double s = sin(M_PI * dr) / M_PI, ar = s * cos(M_PI * dr), ai = -s * sin(M_PI * dr);
+        if (hp->dips) {
+            ar = -ar;
+            ai = -ai;
+        }
         o->r = (float) (ar * sre - ai * sim);
         o->i = (float) (ar * sim + ai * sre);
     }

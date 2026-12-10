@@ -761,3 +761,50 @@ def test_c_deep_after_default(tmp_path):
     deep = freqs("synth_cs_deep.cohout")
     assert not has(deep, 44.4214), deep
     assert has(deep, 6.1153), deep  # the deep fold beats the default one here
+
+
+def test_c_dips(tmp_path):
+    """-dips negates every interpolated amplitude, exactly, so it must equal a
+    plain search of the negated .fft row for row; it finds a dip the plain search
+    does not, and writes <input>_dips.cohout headed by the dips marker."""
+    exe = _cs_dump().parent / "coherentsearch"
+    n, dt, r0 = 2**16, 1e-3, 400
+    rng = np.random.default_rng(20261210)
+    amps = (rng.standard_normal(n // 2) + 1j * rng.standard_normal(n // 2)) / np.sqrt(2)
+    amps[0] = 0.0
+    amps[r0 * np.arange(1, 17)] -= 8.0  # a narrow dip: 16 harmonics of phase pi
+    for nm, a in (("dip", amps), ("neg", -amps)):
+        a.astype(np.complex64).tofile(tmp_path / f"{nm}.fft")
+        (tmp_path / f"{nm}.inf").write_text(
+            f" Data file name without suffix          =  {nm}\n"
+            " Telescope used                         =  None (Artificial Data Set)\n"
+            f" Number of bins in the time series      =  {n}\n"
+            f" Width of each time series bin (sec)    =  {dt}\n"
+            " Any breaks in the data? (1 yes, 0 no)  =  0\n"
+            " Data analyzed by                       =  test_coherentsearch.py\n"
+            " Any additional notes:\n"
+            "    White noise plus a dip.\n"
+        )
+    f0 = r0 / (n * dt)
+    args = ["-noprogress", "-nharms", "16", "-maxdecim", "4", "-threshold", "5",
+            "-lofreq", str(0.75 * f0), "-hifreq", str(1.25 * f0)]
+
+    def search(*extra: str) -> None:
+        subprocess.run([str(exe), *args, *extra], cwd=tmp_path, check=True,
+                       capture_output=True)
+
+    def rows(nm: str) -> list[list[str]]:
+        return [ln.split() for ln in (tmp_path / nm).read_text().splitlines()
+                if not ln.startswith("#")]
+
+    search("-dips", "dip.fft")
+    search("neg.fft")
+    search("dip.fft")
+    assert (tmp_path / "dip_dips.cohout").read_text().splitlines()[0] == (
+        "# Dips search (--dips): S/N and Ducy are those of negative-going boxcars"
+    )
+    dips = rows("dip_dips.cohout")
+    assert dips == rows("neg.cohout")
+    assert dips and abs(float(dips[0][2]) - f0) < 1e-3, dips
+    plain = [float(r[1]) for r in rows("dip.cohout") if abs(float(r[2]) - f0) < 1e-3]
+    assert max(plain, default=0.0) < 0.5 * float(dips[0][1]), (plain, dips)

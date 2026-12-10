@@ -486,8 +486,10 @@ static void interp_exact(const cs_fft *fft, double r, int m, double *re, double 
 
 /* The exactly interpolated (m = 64) complex amplitudes of harmonics
  * 1..nharm of r into xr[h], xi[h], stopping at the first whose kernel
- * crosses Nyquist or the end of the data.  Returns the last one filled. */
-static int candidate_harmonics(const cs_fft *fft, double r, int nharm, double *xr, double *xi)
+ * crosses Nyquist or the end of the data, and negated if dips (as the -dips
+ * search does).  Returns the last one filled. */
+static int candidate_harmonics(const cs_fft *fft, double r, int nharm, int dips, double *xr,
+                               double *xi)
 {
     const int m = 64, m2 = m / 2;
     int H = 0;
@@ -497,15 +499,19 @@ static int candidate_harmonics(const cs_fft *fft, double r, int nharm, double *x
         if (!(rint - m2 >= 0 && rint + m2 <= fft->numamps && rh < (double) (fft->N / 2)))
             break;
         interp_exact(fft, rh, m, xr + h, xi + h);
+        if (dips) {
+            xr[h] = -xr[h];
+            xi[h] = -xi[h];
+        }
         H = h;
     }
     return H;
 }
 
-int cs_candidate_profile(const cs_fft *fft, double r, int nharm, double *prof)
+int cs_candidate_profile(const cs_fft *fft, double r, int nharm, int dips, double *prof)
 {
     double *xr = calloc(nharm + 1, sizeof(double)), *xi = calloc(nharm + 1, sizeof(double));
-    const int H = candidate_harmonics(fft, r, nharm, xr, xi);
+    const int H = candidate_harmonics(fft, r, nharm, dips, xr, xi);
     const int nbins = H >= 1 ? 2 * H : 2;
     /* Inverse real DFT of the stack, DC held at zero (normalised like irfft). */
     for (int i = 0; i < nbins; i++) {
@@ -577,7 +583,7 @@ static double comb_snr(const double *xr, const double *xi, int H, int d, double 
 }
 
 long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm,
-                        double ratio, int mindiv, double keepfrac)
+                        double ratio, int mindiv, double keepfrac, int dips)
 {
     long nk = 0;
     for (long i = 0; i < l->n; i++) {
@@ -586,7 +592,7 @@ long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm
         if (c->nharm >= minharm && c->r > 0.0) {
             double *xr = calloc(c->nharm + 1, sizeof(double));
             double *xi = calloc(c->nharm + 1, sizeof(double));
-            const int H = candidate_harmonics(fft, c->r, c->nharm, xr, xi);
+            const int H = candidate_harmonics(fft, c->r, c->nharm, dips, xr, xi);
             double lowmax = 0.0, topmax = 0.0;
             int toph = 0;
             for (int h = 1; h <= H; h++) {
@@ -629,7 +635,7 @@ long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm
 static double candidate_ducy(const cs_fft *fft, const cs_params *p, double r, int nharm)
 {
     double *prof = malloc((2 * nharm + 2) * sizeof(double));
-    const int nbins = cs_candidate_profile(fft, r, nharm, prof);
+    const int nbins = cs_candidate_profile(fft, r, nharm, p->dips, prof);
     int widths[64];
     int nw = cs_boxcar_widths(nbins, p->boxcar_fsp, p->boxcar_maxfrac, widths);
     unsigned char *filled = malloc(nbins / 2 + 1);

@@ -33,12 +33,13 @@ static int ps_to_png(const char *stem)
     return ok;
 }
 
-/* Circularly shift prof so that its maximum lands on bin n/2 (phase 0.5). */
-static void rotate_to_peak(const double *prof, int n, float *out)
+/* Circularly shift prof so that its maximum (its minimum if dips) lands on
+ * bin n/2 (phase 0.5). */
+static void rotate_to_peak(const double *prof, int n, int dips, float *out)
 {
     int imax = 0;
     for (int i = 1; i < n; i++)
-        if (prof[i] > prof[imax])
+        if (dips ? prof[i] < prof[imax] : prof[i] > prof[imax])
             imax = i;
     const int shift = n / 2 - imax;
     for (int i = 0; i < n; i++)
@@ -46,7 +47,7 @@ static void rotate_to_peak(const double *prof, int n, float *out)
 }
 
 int cs_plot_candidates(const cs_fft *fft, const cs_candlist *l, int nharms, double threshold,
-                       const char *fftname, const char *stem)
+                       int dips, const char *fftname, const char *stem)
 {
     if (l->n == 0)
         return 0;
@@ -92,8 +93,8 @@ int cs_plot_candidates(const cs_fft *fft, const cs_candlist *l, int nharms, doub
         cpgslw(1);
         cpgsch(0.75);
         snprintf(txt, sizeof(txt),
-                 "object=%s   DM=%.2f   T=%.1f s   N=%lld   nharms=%d   threshold=%.1f", fft->object[0] ? fft->object : "?", fft->dm, fft->T,
-                 fft->N, nharms, threshold);
+                 "object=%s   DM=%.2f   T=%.1f s   N=%lld   nharms=%d   threshold=%.1f%s", fft->object[0] ? fft->object : "?", fft->dm, fft->T,
+                 fft->N, nharms, threshold, dips ? "   (dips)" : "");
         cpgtext(0.03, 0.955, txt);
         snprintf(txt, sizeof(txt), "%s        Page %ld of %ld", date, page + 1, npages);
         cpgtext(0.03, 0.935, txt);
@@ -106,8 +107,9 @@ int cs_plot_candidates(const cs_fft *fft, const cs_candlist *l, int nharms, doub
                 col = slot % CS_PLOT_NCOLS;
             /* Fold at the full requested depth, not the decimated count that
              * found it, so the profile approximates a time-domain fold. */
-            const int nb = cs_candidate_profile(fft, c->r, nharms, prof);
-            rotate_to_peak(prof, nb, y);
+            /* Unnegated, so a -dips candidate's dip is drawn going down. */
+            const int nb = cs_candidate_profile(fft, c->r, nharms, 0, prof);
+            rotate_to_peak(prof, nb, dips, y);
             y[nb] = y[0];                   /* close the cycle at phase 1 */
             float ymin = y[0], ymax = y[0];
             for (int i = 0; i <= nb; i++) {

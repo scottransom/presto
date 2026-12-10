@@ -43,6 +43,8 @@ typedef struct {
     int ndecim;              /* number of decimation factors, decims[0] == 1 */
     int decims[CS_MAXDECIM];
     int sigma_measured;      /* 0: analytic noise scale (default), 1: measured (MAD) */
+    int dips;                /* 1: search for negative-going boxcars (-dips); every
+                              * interpolated amplitude is negated, via A below */
 } cs_params;
 
 /* The coherent_search CLI defaults, with decimations 1..maxdecim. */
@@ -89,7 +91,8 @@ typedef struct {
     double dh;               /* h * lodr (fallback path only) */
     int *row;                /* (q) residue -> row, -1 if never visited */
     float *W;                /* (P, m): 1/(dr - j), j = 1-m/2 .. m/2 */
-    fcomplex *A;             /* (P): conj(sin(pi dr) exp(i pi dr)) / pi */
+    fcomplex *A;             /* (P): conj(sin(pi dr) exp(i pi dr)) / pi, negated for -dips */
+    int dips;                /* the fallback's sign (-dips), which has no A table */
     unsigned char *carry;    /* (P): frac(h r_lo) + res/q wrapped past 1 */
     /* Trials-axis group tables (see cs_fill_row): a group is CS_GROUP_V
      * consecutive trials starting at a multiple of CS_GROUP_V.  Its weights
@@ -361,7 +364,7 @@ int cs_harm_numharm(double r, int numharm);
  * or RFI) landing on a high harmonic of a slow trial.  Keeps the list's order;
  * returns the number dropped. */
 long cs_remove_periodic(const cs_fft *fft, cs_candlist *l, int nlow, int minharm,
-                        double ratio, int mindiv, double keepfrac);
+                        double ratio, int mindiv, double keepfrac, int dips);
 #define CS_PERIODIC_NLOW 4
 #define CS_PERIODIC_MINHARM 7
 #define CS_PERIODIC_RATIO 8.0
@@ -376,15 +379,18 @@ long cs_remove_harmonics_of(cs_candlist *l, const cs_candlist *ref, int numharm,
 void cs_sort_by_metric(cs_candlist *l);
 /* A candidate's pulse profile: the first nharm harmonics of r (stopping at
  * the first whose m = 64 kernel crosses Nyquist or the end of the data),
- * exactly interpolated and inverse-FFTed.  prof needs 2*nharm (at least 2)
- * doubles; returns its length 2H (2 if no harmonic fits). */
-int cs_candidate_profile(const cs_fft *fft, double r, int nharm, double *prof);
+ * exactly interpolated and inverse-FFTed, and negated if dips (the fold a
+ * -dips search scored).  prof needs 2*nharm (at least 2) doubles; returns its
+ * length 2H (2 if no harmonic fits). */
+int cs_candidate_profile(const cs_fft *fft, double r, int nharm, int dips, double *prof);
 /* Fill in each candidate's duty cycle from a refold with an m=64 kernel. */
 void cs_measure_ducy(const cs_fft *fft, const cs_params *p, cs_candlist *l);
 /* Label candidates that match a known pulsar in PRESTO's database (by
  * harmonic number, as accelsearch does), if the .inf has a real telescope and
  * position and the database is installed.  Returns the number labelled. */
 int cs_identify_known(const cs_fft *fft, cs_candlist *l);
+/* The first line of a -dips .cohout (CoherentSearch.jl's --dips writes the same). */
+#define CS_DIPS_MARKER "# Dips search (--dips): S/N and Ducy are those of negative-going boxcars"
 /* Write the .cohout table (with a "Known PSR" column if any are labelled). */
 void cs_write_cohout(const cs_candlist *l, FILE *f);
 /* Read a .cohout table (r = freq * T), keeping at most maxcands rows. */
@@ -398,11 +404,12 @@ long cs_relabel_cohout(const char *filenm, const cs_fft *fft, int *nknown);
 /* Plot the candidates' profiles (best first, as in l), 3 x 5 per portrait
  * page, to <stem>.ps and, if Ghostscript is available, render that to
  * <stem>_01.png, _02.png, ...  fftname labels the pages; profiles are folded
- * with nharms harmonics.  A <stem>.ps name too long for PGPLOT is drawn to a
+ * with nharms harmonics (for a -dips search, unnegated and centred on the
+ * dip, so dips are drawn as dips).  A <stem>.ps name too long for PGPLOT is drawn to a
  * temporary file and moved into place (pgplot_device() in misc_utils.c).
  * Returns 1 if the .ps and PNGs were written, 0 for the .ps alone, and -1 if
  * the plot could not be written.  (cs_plot.c, PGPLOT) */
 int cs_plot_candidates(const cs_fft *fft, const cs_candlist *l, int nharms, double threshold,
-                       const char *fftname, const char *stem);
+                       int dips, const char *fftname, const char *stem);
 
 #endif
