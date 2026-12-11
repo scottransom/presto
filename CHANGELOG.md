@@ -1,4 +1,17 @@
 ## Development (unreleased, since v6.4.0):
+ * **`realfft()` removes the mean before FFTing, so a large mean no longer makes fake
+   signals.**  In single precision the roundoff of a huge DC term is not random: it lands
+   in a few bins at simple fractions of N.  The worst bin's spurious power, in units of
+   the mean noise power, is about C eps^2 N (mean/sigma)^2, with eps = 2^-24 and C of
+   0.1-0.5 for most N (~0.005 only when N has no prime factors above 5).  A
+   100.8M-point series (a `choose_good_N` length) with mean/sigma = 1.2e5 had spurious
+   powers of 341, 285 and 209 where noise peaks near 18.  Now the forward transform
+   subtracts the mean, FFTs, and puts the exact sum (accumulated in double) back in the
+   DC bin; the inverse handles the DC bin the same way.  A constant only changes the DC
+   bin, so this is exact, and it costs one pass over the data.  Every user of `realfft()`
+   gets it (`realfft`, `accelsearch` on `.dat` files, the Python `rfft`), as does the
+   out-of-core forward FFT (`realfft -disk`, N > 1e9).  Thanks to Adam Dong for the
+   report.
  * **`coherentsearch` no longer drops faint narrow pulsars as combs.**  The comb filter
    flagged a candidate when one high harmonic (7 or above) had over 8 times the power of
    each of harmonics 1-4.  A faint narrow pulse spreads its power thinly over many

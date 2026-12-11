@@ -17,6 +17,8 @@ void realfft_scratch_fwd(FILE * infile, FILE * scratch, long long nn)
     double tmp1, tmp2, h1r, h1i, h2r, h2i;
     double h2rwr, h2rwi, h2iwr, h2iwi;
     double wtemp, wpi, wpr, wi, wr, theta, delta;
+    double dcsum = 0.0;
+    float offset = NAN;
 
     if (nn < 2)
         return;
@@ -69,6 +71,17 @@ void realfft_scratch_fwd(FILE * infile, FILE * scratch, long long nn)
         }
 
         /* Transpose the n1 (rows) x bb (cols) block of data */
+
+        /* Remove a constant offset (see sum_and_remove_offset()) */
+        /* so that a large mean cannot leak power into other     */
+        /* bins.  The first block holds rows spread evenly over  */
+        /* the whole file, so its mean sets the offset.  Every   */
+        /* value is read exactly once in this pass, so dcsum     */
+        /* ends up as the exact DC term.                         */
+
+        dcsum += sum_and_remove_offset((float *) data, 2 * n1 * bb, offset);
+        if (isnan(offset))
+            offset = (float) (dcsum / (double) (2 * n1 * bb));
 
         transpose_fcomplex(data, n1, bb, move, move_size);
 
@@ -229,6 +242,8 @@ void realfft_scratch_fwd(FILE * infile, FILE * scratch, long long nn)
     tmp1 = data[0].r;
     data[0].r = tmp1 + data[0].i;
     data[0].i = tmp1 - data[0].i;
+    /* The exact DC term (sum of the original data) */
+    data[0].r = (float) dcsum;
 
     for (jj = 1, kk = n2 - 1; jj < n2 / 2; jj++, kk--) {
         theta = delta * n1 * jj;

@@ -63,6 +63,7 @@ void print_perfinfo(const char *simd, int nthreads);
 long long good_factor(long long nn);
 void tablesixstepfft(fcomplex *indata, long nn, int isign);
 void realfft(float data[], long n, int isign);
+double sum_and_remove_offset(float data[], long long n, float offset);
 void twopassfft_scratch(FILE * infile, FILE * scratch,
 			long long nn, int isign);
 void realfft_scratch_fwd(FILE * infile, FILE * scratch, 

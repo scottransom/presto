@@ -160,14 +160,58 @@ void tablesixstepfft(fcomplex * indata, long nn, int isign)
 }
 
 
+double sum_and_remove_offset(float data[], long long n, float offset)
+/* Return the sum of the n values in data[], accumulated in double  */
+/* precision, and subtract offset from each of them in place.  If   */
+/* offset is NAN, the mean of data[] is subtracted instead.         */
+/*                                                                  */
+/* A single-precision FFT of data with a large mean (or any large   */
+/* constant offset) puts spurious power into non-DC bins: the       */
+/* roundoff error of the huge DC term is not random, but lands in a */
+/* few bins at simple fractions of n (k = j*n/p for factors p).     */
+/* The worst-bin error power, in units of the mean noise power, is  */
+/* roughly C * eps^2 * n * (mean/sigma)^2, with eps = 2^-24 and     */
+/* C ~ 0.1-0.5 for most n (only ~0.005 for n = 2^a 3^b 5^b).        */
+/* Removing the offset first makes that error vanish, and it is     */
+/* exact: a constant only changes the DC bin, which the caller sets */
+/* from the returned sum.  For x close to offset, x - offset is     */
+/* itself exact in floating point (Sterbenz's lemma).               */
+{
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, sum;
+    long long ii;
+
+    /* Four accumulators: faster (no single dependency chain) */
+    for (ii = 0; ii + 3 < n; ii += 4) {
+        s0 += data[ii];
+        s1 += data[ii + 1];
+        s2 += data[ii + 2];
+        s3 += data[ii + 3];
+    }
+    for (; ii < n; ii++)
+        s0 += data[ii];
+    sum = (s0 + s1) + (s2 + s3);
+    if (isnan(offset))
+        offset = (float) (sum / (double) n);
+    if (offset != 0.0f)
+        for (ii = 0; ii < n; ii++)
+            data[ii] -= offset;
+    return sum;
+}
+
+
 void realfft(float idata[], long n, int isign)
 /*  This is a modified version of the NR routine with correct (-)  */
 /*  exponent.  It uses the above tablesixstepfft making it very    */
 /*  fast.  The forward transform (i.e. normal FFT) is isign=-1     */
+/*  The forward transform removes the mean of the data before the  */
+/*  FFT (see sum_and_remove_offset()) and puts it back, exactly,   */
+/*  into the DC bin afterwards; the inverse transform does the     */
+/*  same with the DC bin.  This keeps a large mean from putting    */
+/*  spurious power into other bins through float roundoff.         */
 {
     long nby2, nby4, il, ih;
     double cc, h1r, h1i, h2r, h2i, h2rwr, h2iwr, h2rwi, h2iwi;
-    double wr, wi, wpr, wpi, tmp1, theta;
+    double wr, wi, wpr, wpi, tmp1, theta, dcsum = 0.0;
     fcomplex *data;
 
     if (n % 2) {
@@ -180,9 +224,13 @@ void realfft(float idata[], long n, int isign)
     if (isign == -1) {
         cc = -0.5;
         theta = -TWOPI / (double) n;
+        dcsum = sum_and_remove_offset(idata, n, NAN);
         COMPLEXFFT(data, nby2, -1);
     } else {
         cc = 0.5;
+        /* Take the DC term out; it is added back as a constant */
+        dcsum = data[0].r;
+        data[0].r = 0.0f;
         theta = TWOPI / (double) n;
         /* Numerical Recipes gives a sign error for  */
         /* the imaginary part of frequency n/2.  The */
@@ -227,6 +275,8 @@ void realfft(float idata[], long n, int isign)
         tmp1 = data[0].r;
         data[0].r = tmp1 + data[0].i;
         data[0].i = tmp1 - data[0].i;
+        /* The exact DC term (sum of the original data) */
+        data[0].r = (float) dcsum;
     } else {
         /* Numerical Recipes gives a sign error for */
         /* the imaginary part of frequency n/2.     */
@@ -237,8 +287,12 @@ void realfft(float idata[], long n, int isign)
         data[0].i = 0.5 * (tmp1 - data[0].i);
         COMPLEXFFT(data, nby2, 1);
         tmp1 = 2.0 / (double) n;
-        for (il = 0; il < n; il++)
-            idata[il] *= tmp1;
+        {
+            /* The DC term contributes a constant dcsum / n */
+            const double dc = dcsum / (double) n;
+            for (il = 0; il < n; il++)
+                idata[il] = idata[il] * tmp1 + dc;
+        }
     }
 }
 

@@ -13,6 +13,24 @@ nx = presto.rfft(presto.rfft(x, -1), 1)
 assert np.allclose(x, nx, atol=1e-6)
 print("success")
 
+print("Testing realfft with a large mean...", end=" ")
+# The float roundoff of a huge DC term is not random: without removing the
+# mean first, it lands in a few bins at simple fractions of N.  For this N
+# (2 * 100003) and mean/sigma = 1e6, the worst bin used to get a spurious
+# power ~190 (noise mean = 1).  realfft() now removes the mean, FFTs, and
+# puts the exact sum back into the DC bin.
+Nbig = 200006
+x = (1e6 + np.random.default_rng(1).standard_normal(Nbig)).astype(np.float32)
+ref = np.fft.rfft(x.astype(np.float64))
+ft = presto.rfft(x, -1)
+errpow = np.abs(ft[1:] - ref[1 : Nbig // 2]) ** 2 / Nbig
+assert errpow.max() < 1e-6, errpow.max()
+assert abs(ft[0].real / ref[0].real - 1.0) < 1e-7  # DC
+assert abs(ft[0].imag - ref[Nbig // 2].real) < 0.01  # Nyquist
+nx = presto.rfft(ft, 1)
+assert np.allclose(nx, x, rtol=0, atol=0.07)  # 1 ulp at 1e6 is 0.0625
+print("success")
+
 print("Testing FFTW call...", end=" ")
 cx = np.random.standard_normal(N).astype(np.complex64)
 ncx = np.array(cx, copy=1)
