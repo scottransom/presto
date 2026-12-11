@@ -1,4 +1,13 @@
 ## Development (unreleased, since v6.4.0):
+ * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
+   (used automatically above 1e9 points) followed the Numerical Recipes convention, so
+   bin N/4 came out as the complex conjugate of the correct value, and the inverse
+   expected the same.  The in-core `realfft()` was fixed in 2014 (12e5c48), but the
+   two-pass routines were missed.  Powers were unaffected, but `accelsearch` and
+   `coherentsearch` use Fourier phases for interpolation and matched filtering.  The
+   out-of-core inverse now also takes the DC term out and adds it back as a constant,
+   as the in-core one does.  New `tests/test_realfft.py` checks both paths against
+   numpy.
  * **`realfft()` removes the mean before FFTing, so a large mean no longer makes fake
    signals.**  In single precision the roundoff of a huge DC term is not random: it lands
    in a few bins at simple fractions of N.  The worst bin's spurious power, in units of

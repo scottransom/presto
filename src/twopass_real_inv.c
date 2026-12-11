@@ -8,6 +8,21 @@
 
 extern long long find_blocksize(long long n1, long long n2);
 
+/* PRESTO's real FFTs (see realfft() in fastffts.c) return the standard */
+/* (negative exponent) transform, but these two-pass routines follow    */
+/* Numerical Recipes, which gets the sign of the imaginary part of bin  */
+/* N/4 wrong (realfft() fixed this in-core in 2014).  Negate it in      */
+/* place in the file.  nn is the number of real points (divisible by 4).*/
+static void flip_bin_nby4(FILE * file, long long nn)
+{
+    rawtype val;
+    chkfseek(file, sizeof(rawtype) * (nn / 4), SEEK_SET);
+    chkfread(&val, sizeof(rawtype), 1, file);
+    val.i = -val.i;
+    chkfseek(file, sizeof(rawtype) * (nn / 4), SEEK_SET);
+    chkfwrite(&val, sizeof(rawtype), 1, file);
+}
+
 void realfft_scratch_inv(FILE * infile, FILE * scratch, long long nn)
 {
     long long n1, n2, bb, bb2, fp1, fp2, df, ii, jj, kk, kind;
@@ -17,6 +32,7 @@ void realfft_scratch_inv(FILE * infile, FILE * scratch, long long nn)
     double tmp1, tmp2, h1r, h1i, h2r, h2i;
     double h2rwr, h2rwi, h2iwr, h2iwi;
     double wtemp, wpi, wpr, wpi2, wpr2, wi, wr, theta = 0.0, delta;
+    double dc;
 
     if (nn < 2)
         return;
@@ -43,6 +59,10 @@ void realfft_scratch_inv(FILE * infile, FILE * scratch, long long nn)
         exit(1);
     }
 
+    /* Undo the sign convention fix at bin N/4 (see flip_bin_nby4()) */
+
+    flip_bin_nby4(infile, nn);
+
     /* First 'split' the data as per Numerical Recipes. */
 
     data = gen_rawvect(bb * n2);
@@ -64,9 +84,13 @@ void realfft_scratch_inv(FILE * infile, FILE * scratch, long long nn)
         chkfread(data + jj, sizeof(rawtype), 1, infile);
     }
 
-    /* Do the special cases of freq=0 and Nyquist freq */
+    /* Do the special cases of freq=0 and Nyquist freq.  The DC   */
+    /* term is taken out and added back below as a constant, so a  */
+    /* large mean does not leak roundoff into the other samples    */
+    /* (as in realfft()).                                          */
 
-    tmp1 = data[0].r;
+    dc = data[0].r / (double) nn;
+    tmp1 = 0.0;
     data[0].r = 0.5 * (tmp1 + data[0].i);
     data[0].i = 0.5 * (tmp1 - data[0].i);
 
@@ -236,8 +260,8 @@ void realfft_scratch_inv(FILE * infile, FILE * scratch, long long nn)
 
         tmp1 = 2.0 / (double) nn;
         for (jj = 0; jj < n2 * bb; jj++) {
-            data[jj].r *= tmp1;
-            data[jj].i *= tmp1;
+            data[jj].r = data[jj].r * tmp1 + dc;
+            data[jj].i = data[jj].i * tmp1 + dc;
         }
         dp = data;
         fp1 = sizeof(rawtype) * ii;

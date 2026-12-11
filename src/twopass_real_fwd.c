@@ -8,6 +8,21 @@
 
 extern long long find_blocksize(long long n1, long long n2);
 
+/* PRESTO's real FFTs (see realfft() in fastffts.c) return the standard */
+/* (negative exponent) transform, but these two-pass routines follow    */
+/* Numerical Recipes, which gets the sign of the imaginary part of bin  */
+/* N/4 wrong (realfft() fixed this in-core in 2014).  Negate it in      */
+/* place in the file.  nn is the number of real points (divisible by 4).*/
+static void flip_bin_nby4(FILE * file, long long nn)
+{
+    rawtype val;
+    chkfseek(file, sizeof(rawtype) * (nn / 4), SEEK_SET);
+    chkfread(&val, sizeof(rawtype), 1, file);
+    val.i = -val.i;
+    chkfseek(file, sizeof(rawtype) * (nn / 4), SEEK_SET);
+    chkfwrite(&val, sizeof(rawtype), 1, file);
+}
+
 void realfft_scratch_fwd(FILE * infile, FILE * scratch, long long nn)
 {
     long long n1, n2, bb, bb2, fp1, fp2, df, ii, jj, kk, kind;
@@ -269,6 +284,7 @@ void realfft_scratch_fwd(FILE * infile, FILE * scratch, long long nn)
         chkfseek(infile, sizeof(rawtype) * jj * n1, SEEK_SET);
         chkfwrite(data + jj, sizeof(rawtype), 1, infile);
     }
+    flip_bin_nby4(infile, nn);
     free(move);
     vect_free(data);
 }
