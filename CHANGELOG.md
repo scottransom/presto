@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`get_TOAs.py -t -r` works with a template that has another number of bins.**  The
+   first bins of the fold and the template are then centered on different phases, so the
+   TOAs were off by half the difference of the bin widths.  New
+   `tests/test_get_toas_bins.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
