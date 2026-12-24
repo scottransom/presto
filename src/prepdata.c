@@ -192,6 +192,7 @@ int main(int argc, char *argv[])
                 cmd->offset = (long) (cmd->start *
                                       idata.N / worklen) * worklen;
             add_to_inf_epoch(&idata, cmd->offset * idata.dt);
+            offset_inf_onoff(&idata, cmd->offset);
             offset_to_spectra(cmd->offset, &s);
             printf("Offsetting into the input files by %ld spectra (%.6g sec)\n",
                    cmd->offset, cmd->offset * idata.dt);
@@ -278,6 +279,7 @@ int main(int argc, char *argv[])
                 cmd->offset = (long) (cmd->start *
                                       idata.N / worklen) * worklen;
             add_to_inf_epoch(&idata, cmd->offset * idata.dt);
+            offset_inf_onoff(&idata, cmd->offset);
             printf("Offsetting into the input files by %ld samples (%.6g sec)\n",
                    cmd->offset, cmd->offset * idata.dt);
             if (useshorts) {
@@ -687,6 +689,8 @@ int main(int argc, char *argv[])
         for (ii = 0; ii < idata.numonoff; ii++) {
             index = 2 * ii;
             startpad = idata.onoff[index + 1];
+            if (startpad == 0)  /* The data start in a gap */
+                startpad = -1;
             if (ii == idata.numonoff - 1)
                 endpad = idata.N - 1;
             else
