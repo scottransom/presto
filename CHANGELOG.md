@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **The `prepfold` search no longer shifts the period when it changes p-dot.**  The
+   f-dot delay of each sub-integration was calculated for its start, but its profile
+   belongs to its middle.  The search made up for that with a frequency offset of (drift
+   in turns) / `npart` over the observation.  The f-dot and f-dotdot delays are now for
+   the middle, also in `show_pfd` and in the `pfd` class.  Folds without a search do not
+   change.  New `tests/test_prepfold_search.py`; two references in
+   `tests/prepfold/goodfolds` were regenerated.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

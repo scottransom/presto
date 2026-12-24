@@ -407,6 +407,37 @@ class pfd(object):
 
         return (f_diff, fd_diff, fdd_diff)
 
+    def phase_delays(
+        self, p: float | None = None, pd: float | None = None, pdd: float | None = None
+    ) -> np.ndarray:
+        """
+        Return the phase delay of each interval for a given period and derivatives.
+
+        As in prepfold, the delays from the frequency offset are for the
+        start of each interval, while those from the derivatives are for the
+        middle (where the profile of the interval belongs).
+
+        Parameters
+        ----------
+        p, pd, pdd : float, optional
+            The period and its derivatives, as for `freq_offsets()`.
+
+        Returns
+        -------
+        numpy.ndarray
+            The delays in phase (turns), one per interval.
+        """
+        # Cast to single precision and back to double precision to
+        # emulate prepfold_plot.c, where parttimes is of type "float"
+        # but values are upcast to "double" during computations.
+        # (surprisingly, it affects the resulting profile occasionally.)
+        parttimes = self.start_secs.astype("float32").astype("float64")
+        midtimes = parttimes + 0.5 * self.pts_per_fold[0] * self.dt
+        f_diff, fd_diff, fdd_diff = self.freq_offsets(p, pd, pdd)
+        return psr_utils.delay_from_foffsets(
+            f_diff, 0.0, 0.0, parttimes
+        ) + psr_utils.delay_from_foffsets(0.0, fd_diff, fdd_diff, midtimes)
+
     def DOF_corr(self) -> float:
         """
         Return the effective-degrees-of-freedom correction for the chi^2.
@@ -497,16 +528,8 @@ class pfd(object):
         numpy.ndarray
             The 2D time-vs-phase profiles, shape ``(npart, proflen)``.
         """
-        # Cast to single precision and back to double precision to
-        # emulate prepfold_plot.c, where parttimes is of type "float"
-        # but values are upcast to "double" during computations.
-        # (surprisingly, it affects the resulting profile occasionally.)
-        parttimes = self.start_secs.astype("float32").astype("float64")
-
         # Get delays
-        f_diff, fd_diff, fdd_diff = self.freq_offsets(p, pd, pdd)
-        # print "DEBUG: in myprepfold.py -- parttimes", parttimes
-        delays = psr_utils.delay_from_foffsets(f_diff, fd_diff, fdd_diff, parttimes)
+        delays = self.phase_delays(p, pd, pdd)
 
         # Convert from delays in phase to delays in bins
         bin_delays = np.fmod(delays * self.proflen, self.proflen) - self.pdelays_bins
@@ -579,15 +602,8 @@ class pfd(object):
         if pdd is None:
             pdd = bestpdd
 
-        # Cast to single precision and back to double precision to
-        # emulate prepfold_plot.c, where parttimes is of type "float"
-        # but values are upcast to "double" during computations.
-        # (surprisingly, it affects the resulting profile occasionally.)
-        parttimes = self.start_secs.astype("float32").astype("float64")
-
         # Get delays
-        f_diff, fd_diff, fdd_diff = self.freq_offsets(p, pd, pdd)
-        delays = psr_utils.delay_from_foffsets(f_diff, fd_diff, fdd_diff, parttimes)
+        delays = self.phase_delays(p, pd, pdd)
 
         # Convert from delays in phase to delays in bins
         bin_delays = np.fmod(delays * self.proflen, self.proflen) - self.pdelays_bins
