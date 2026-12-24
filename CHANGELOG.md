@@ -1,4 +1,12 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch` no longer divides the number of independent trials by the number of
+   harmonics summed.** The fundamental is searched in steps of 1/numharm bins, and each
+   step brings in a new power at the highest harmonic, so summing harmonics does not
+   reduce the trials. Sigmas of summed candidates were too high: with `-numharm 16 -zmax
+   0`, 59 of 100 noise spectra had a candidate above 2 sigma, where at most 11 are
+   expected; now 13 do. A 6-sigma candidate with 8 harmonics becomes about 5.7 sigma,
+   and candidate lists get shorter for the same `-sigma`. Jerk searches are still
+   optimistic for another reason. New `tests/test_accelsearch_sigma.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

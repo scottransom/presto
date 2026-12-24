@@ -2019,20 +2019,23 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
     obs->sigma = cmd->sigma;
     obs->powcut = (float *) malloc(obs->numharmstages * sizeof(float));
     obs->numindep = (long long *) malloc(obs->numharmstages * sizeof(long long));
+    /* The number of independent trials does not go down with the number of */
+    /* harmonics summed:  the fundamental is searched in steps of 1/numharm  */
+    /* bins, and each step brings in a new power at the highest harmonic.    */
     for (ii = 0; ii < obs->numharmstages; ii++) {
         if (obs->numz == 1 && obs->numw == 0)
-            obs->numindep[ii] = (obs->rhi - obs->rlo) / index_to_twon(ii);
+            obs->numindep[ii] = (obs->rhi - obs->rlo);
         else if (obs->numz > 1 && obs->numw == 0)
             /* The numz+1 takes care of the small amount of  */
             /* search we get above zmax and below zmin.      */
             obs->numindep[ii] = (obs->rhi - obs->rlo) * (obs->numz + 1) *
-                (obs->dz / 6.95) / index_to_twon(ii);
+                (obs->dz / 6.95);
         else
             /* The numw+1 takes care of the small amount of  */
             /* search we get above wmax and below wmin.      */
             obs->numindep[ii] = (obs->rhi - obs->rlo) *
                 (obs->numz + 1) * (obs->dz / 6.95) *
-                (obs->numw + 1) * (obs->dw / 44.2) / index_to_twon(ii);
+                (obs->numw + 1) * (obs->dw / 44.2);
         obs->powcut[ii] = power_for_sigma(obs->sigma,
                                           index_to_twon(ii), obs->numindep[ii]);
     }
