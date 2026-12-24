@@ -42,6 +42,12 @@ def mod_get_baryv(ra, dec, mjd, T, obs="PK", bary=True):
         return vel.mean()
 
 
+def get_basename(infilenm):
+    """Return the part of a file name before the last _DM, or before .fft"""
+    ind = infilenm.rfind("_DM")
+    return infilenm[:ind] if ind >= 0 else infilenm[: -len(".fft")]
+
+
 def group_infiles(infilenms):
     """Find the common basenames of files, and sort each by numerical DM, if present
 
@@ -62,18 +68,13 @@ def group_infiles(infilenms):
     basenames = []
     DMs = []
     for name in names:
+        basename = get_basename(name)
+        if basename not in basenames:
+            basenames.append(basename)
         try:
-            ind = name.rfind("_DM")
-            if name[:ind] not in basenames:
-                basenames.append(name[:ind])
-            try:
-                dm = float(name[ind + 3 : -4])
-            except ValueError:
-                dm = None
+            dm = float(name[len(basename) + len("_DM") : -len(".fft")])
         except ValueError:
-            if name[:-4] not in basenames:
-                basenames.append(name[:-4])
-                dm = None
+            dm = None
         DMs.append(dm)
     if len(basenames) == 1:
         print(f"All files have the same basename '{basenames[0]}'")
@@ -85,7 +86,7 @@ def group_infiles(infilenms):
         tmp = []
         nodms = []
         for ii, name in enumerate(names):
-            if name.startswith(basename):
+            if get_basename(name) == basename:
                 if DMs[ii] is not None:
                     tmp.append((DMs[ii], name))
                 else:
@@ -311,7 +312,7 @@ def main() -> None:
     for infilenm in infilenms:
         currsize = os.stat(infilenm).st_size
         with open(infilenm, "rb+") as infile:
-            currbase = [x for x in bases if infilenm.startswith(x)][-1]
+            currbase = get_basename(infilenm)
             if (currsize != lastsize) or (currbase != lastbase):
                 fn, ext = os.path.splitext(infilenm)
                 print(f"Reading file info from '{fn}.inf'")
