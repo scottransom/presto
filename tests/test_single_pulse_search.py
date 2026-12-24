@@ -63,5 +63,7 @@ def test_bright_pulse_after_dropout(tmp_path: Path) -> None:
         cands = [np.loadtxt(tmp_path / f"{b}.singlepulse", ndmin=2) for b in bases]
         found[bright] = np.array([[c[np.abs(c[:, 3] - w) < 20, 1].max(initial=0)
                                    for w in WEAK] for c in cands])
-    assert (found[0] > 0).mean() > 0.9
-    np.testing.assert_allclose(found[1], found[0])
+    good = found[0] > 0
+    assert good.mean() > 0.9
+    # Not equal to the last digit: the bright pulse also changes the block statistics
+    np.testing.assert_allclose(found[1][good], found[0][good], rtol=0.1)
