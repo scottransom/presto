@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **PBDOT, XDOT, and EDOT in par files can be given without the factor of 10^-12.**
+   They were always multiplied by 10^-12, so that `PBDOT -2.4E-12` was in effect 0.  As
+   in tempo2 and PINT, only values above 10^-7 are now scaled.  New
+   `tests/test_readpar_units.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
