@@ -323,8 +323,13 @@ if __name__ == "__main__":
         sumsubdelays_phs = np.asarray([0.0])
 
     # Read the template profile
+    template_offset = 0.0
     if templatefilenm is not None:
         template = psr_utils.read_profile(templatefilenm, normalize=1)
+        if not rotate_prof:
+            # The first bins of the fold and of the template are centered on
+            # different phases if they do not have the same number of bins
+            template_offset = 0.5 / fold_pfd.proflen - 0.5 / len(template)
     else:
         if gaussfitfile:
             template = psr_utils.read_gaussfitfile(gaussfitfile, fold_pfd.proflen)
@@ -494,6 +499,8 @@ if __name__ == "__main__":
                     tau = psr_utils.measure_phase_corr(prof, template)
                     # This needs to be changed
                     tau_err = 0.1 / len(prof)
+
+                tau += template_offset
 
                 # Calculate correction for dedispersion to true channel
                 # center freqs that used a slightly different pulse
