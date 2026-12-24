@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch -rlo` is rounded down to a whole bin, as `-flo` already was.**  In the
+   standard (not in-memory) search, which every `-wmax` search uses, a fraction of about
+   0.25-0.75 shifted the subharmonics against the highest harmonic, and candidates with
+   several harmonics lost up to 0.9 sigma in a test at 8-9 sigma.  Whole numbers give
+   the same results as before.  New `tests/test_accelsearch_rlo.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
