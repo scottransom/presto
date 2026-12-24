@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`rfifind` no longer uses intervals with padding as a reference for the good ones.**
+   Their averages and standard deviations are zeros, so in short observations with an
+   incomplete last interval strong RFI was not masked, and the padding values from the
+   `.stats` file (also in `rfifind.py`) were too low. New
+   `tests/test_rfifind_padding.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
