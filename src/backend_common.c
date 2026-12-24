@@ -1034,6 +1034,12 @@ int *get_ignorechans(char *ignorechans_str, int minchan, int maxchan,
     if ((file = fopen(ignorechans_str, "r")) != NULL) {
         // If so, see how big it is in bytes
         filelen = chkfilelen(file, 1);
+        if (filelen == 0) {
+            fprintf(stderr,
+                    "\nError:  the file '%s' with the channels to ignore is empty.\n\n",
+                    ignorechans_str);
+            exit(EXIT_FAILURE);
+        }
         // if not too big, assume that this is a string to parse
         if (filelen < 100000L) {
             *filestr = (char *) malloc(filelen+1);
