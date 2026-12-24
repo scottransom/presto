@@ -336,25 +336,19 @@ int check_mask(double starttime, double duration, mask * obsmask, int *maskchans
             }
         }
         /* Merge the overall channels to zap with the loint channels to zap */
-        if (obsmask->num_zap_chans) {
-            tmpchans = gen_ivect(obsmask->numchan);
-            old_numchan = merge_no_dupes(obsmask->zap_chans,
-                                         obsmask->num_zap_chans,
-                                         obsmask->chans[loint],
-                                         obsmask->num_chans_per_int[loint],
-                                         tmpchans, obsmask->numchan);
-        } else {
-            tmpchans = obsmask->zap_chans;
-            old_numchan = obsmask->num_zap_chans;
-        }
+        tmpchans = gen_ivect(obsmask->numchan);
+        old_numchan = merge_no_dupes(obsmask->zap_chans,
+                                     obsmask->num_zap_chans,
+                                     obsmask->chans[loint],
+                                     obsmask->num_chans_per_int[loint],
+                                     tmpchans, obsmask->numchan);
         /* Merge the loint+overall channels to zap with the hiint channels to zap */
         old_numchan = merge_no_dupes(tmpchans,
                                      old_numchan,
                                      obsmask->chans[hiint],
                                      obsmask->num_chans_per_int[hiint],
                                      maskchans, obsmask->numchan);
-        if (obsmask->num_zap_chans)
-            vect_free(tmpchans);
+        vect_free(tmpchans);
     }
     return old_numchan;
 }
