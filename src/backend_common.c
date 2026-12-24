@@ -1040,7 +1040,7 @@ int *get_ignorechans(char *ignorechans_str, int minchan, int maxchan,
             // Now read lines of the file, until the first character
             // is not a comment marker or a newline
             do {
-                sptr = fgets(*filestr, filelen, file);
+                sptr = fgets(*filestr, filelen + 1, file);
                 // Remove newline if needed
                 if ((*filestr)[strlen(*filestr)-1] == '\n')
                     (*filestr)[strlen(*filestr)-1] = '\0';
