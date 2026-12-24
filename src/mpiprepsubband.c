@@ -636,34 +636,30 @@ int main(int argc, char *argv[])
         /* Find the points where we need to add or remove bins */
         {
             long oldbin = 0, currentbin;
-            double lobin, hibin, calcpt;
+            int step;
+            double calcpt;
 
-            numdiffbins = labs(NEAREST_LONG(btoa[numbarypts - 1])) + 1;
+            /* Count every step, as the shift can grow and then shrink again */
+            /* if the line-of-sight velocity changes sign                    */
+            numdiffbins = 1;
+            for (ii = 1; ii < numbarypts; ii++)
+                numdiffbins +=
+                    labs(NEAREST_LONG(btoa[ii]) - NEAREST_LONG(btoa[ii - 1]));
             diffbins = gen_lvect(numdiffbins);
             diffbinptr = diffbins;
             for (ii = 1; ii < numbarypts; ii++) {
                 currentbin = NEAREST_LONG(btoa[ii]);
-                if (currentbin != oldbin) {
-                    if (currentbin > 0) {
-                        calcpt = oldbin + 0.5;
-                        lobin = (ii - 1) * TDT / dsdt;
-                        hibin = ii * TDT / dsdt;
-                    } else {
-                        calcpt = oldbin - 0.5;
-                        lobin = -((ii - 1) * TDT / dsdt);
-                        hibin = -(ii * TDT / dsdt);
-                    }
-                    while (fabs(calcpt) < fabs(btoa[ii])) {
-                        /* Negative bin number means remove that bin */
-                        /* Positive bin number means add a bin there */
-                        *diffbinptr =
-                            NEAREST_LONG(LININTERP
-                                         (calcpt, btoa[ii - 1], btoa[ii], lobin,
-                                          hibin));
-                        diffbinptr++;
-                        calcpt = (currentbin > 0) ? calcpt + 1.0 : calcpt - 1.0;
-                    }
-                    oldbin = currentbin;
+                step = (currentbin > oldbin) ? 1 : -1;
+                while (oldbin != currentbin) {
+                    calcpt = oldbin + 0.5 * step;
+                    /* Negative bin number means remove that bin */
+                    /* Positive bin number means add a bin there */
+                    *diffbinptr = step *
+                        NEAREST_LONG(LININTERP(calcpt, btoa[ii - 1], btoa[ii],
+                                               (ii - 1) * TDT / dsdt,
+                                               ii * TDT / dsdt));
+                    diffbinptr++;
+                    oldbin += step;
                 }
             }
             *diffbinptr = cmd->numout;  /* Used as a marker */

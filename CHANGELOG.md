@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **Barycentering works when the line-of-sight velocity changes sign during the
+   observation.** `prepdata`, `prepsubband` and `mpiprepsubband` chose between adding
+   and removing bins by the sign of the total shift, not of its change, so the shift was
+   not undone when it shrank again (2.2 ms of drift in a 4 h example). The list of bins
+   was also sized from the final shift only, and `prepsubband` could write past its end
+   and crash. New `tests/test_bary_turnaround.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
