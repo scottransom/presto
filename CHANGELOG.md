@@ -1,4 +1,7 @@
 ## Development (unreleased, since v6.4.0):
+ * **`psrfits2fil.py` writes the right start time for the later files of an
+   observation.** It ignored `NSUBOFFS`, so each file got the start time of the first
+   one. New `tests/test_psrfits2fil_tstart.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
