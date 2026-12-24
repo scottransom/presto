@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **The last birdie in a `.birds` file is no longer ignored.**  If the file had no
+   newline at the end, or ended with a comment, `zapbirds`, `accelsearch -zaplist` and
+   `explorefft` read one birdie too few and left it in the data.  Blank lines are now
+   skipped; they used to repeat the previous birdie.  New `tests/test_birds_file.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
