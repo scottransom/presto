@@ -607,6 +607,13 @@ int read_psrdata(float *fdata, int numspect, struct spectra_info *s,
             if (s->flatten)     // Bandpass flattening (and zero-DM) if requested
                 flatten_apply(currentdata, numspect, startspec, s);
 
+            // The output is made of the last and the current data
+            static int lastpadded = 0;
+            const int newpadded = *padding;
+            if (lastpadded)
+                *padding = 1;
+            lastpadded = newpadded;
+
             if (!firsttime)
                 float_dedisp(currentdata, lastdata, numspect, s->num_channels,
                              delays, 0.0, fdata);
@@ -786,6 +793,7 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
 {
     static int firsttime = 1;
     static float *frawdata;
+    int firstpad = 0;
 
     if (firsttime) {
         // Check to make sure there isn't more dispersion across a
@@ -797,7 +805,7 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
         }
         // Needs to be twice as large for buffering if adding observations together
         frawdata = gen_fvect(2 * s->num_channels * s->spectra_per_subint);
-        if (!s->get_rawblock(frawdata, s, padding)) {
+        if (!s->get_rawblock(frawdata, s, &firstpad)) {
             perror("Error: problem reading the raw data file in read_subbands()");
             exit(-1);
         }
@@ -814,6 +822,8 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
     if (!s->get_rawblock(frawdata, s, padding)) {
         return 0;
     }
+    if (firstpad)
+        *padding = 1;
     if (prep_subbands(fdata, frawdata, delays, numsubbands, s, transpose,
                       maskchans, nummasked, obsmask) == s->spectra_per_subint) {
         currentspectra += s->spectra_per_subint;
