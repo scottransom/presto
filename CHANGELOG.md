@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`prepfold -events` measures event times from the `.inf` epoch, as documented.** It
+   used to shift them so that the first event was at the epoch, without saying so or
+   changing the reported epoch. That gave a wrong absolute phase, and folds of binaries
+   with `-par` could lose the pulsations. The shift is now only applied, with a message,
+   if the first event is not within the observation (e.g. for mission elapsed times).
+   New `tests/test_prepfold_events.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

@@ -221,11 +221,21 @@ double *read_events(FILE * infile, int bin, int days, int *numevents,
 
     qsort(ts, N, sizeof(double), compare_doubles);
 
-    /* If there is no offset specified and the data are non-MJD */
-    /* days or seconds, then set the offset to be the first event */
+    /* If there is no offset specified and the data are non-MJD days or  */
+    /* seconds, they are measured from the EPOCH in the .inf file.  If   */
+    /* the first event is not within the observation, they have another  */
+    /* zero point (e.g. mission elapsed time), so set the offset to be   */
+    /* the first event.                                                  */
 
-    if (offset == 0.0 && days < 2)
-        offset = -ts[0];
+    if (offset == 0.0 && days < 2 && N > 0) {
+        double first = days ? ts[0] * SECPERDAY : ts[0];
+
+        if (first < 0.0 || first >= Ttot) {
+            offset = -ts[0];
+            printf("The first event is not within the observation given in the\n"
+                   "  .inf file.  Using times since the first event.\n\n");
+        }
+    }
 
     /* Convert all the events to MJD */
 
