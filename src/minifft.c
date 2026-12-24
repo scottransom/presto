@@ -153,6 +153,12 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
     /* If needed, sum and search the harmonics */
 
     if (numharmsum > 1) {
+        /* A power that is significant by itself would make the sums at 2, */
+        /* 3, ... times its frequency significant as well, even if there   */
+        /* is nothing there.  So use the average noise level instead of it */
+        for (ii = 0; ii < numtosearch; ii++)
+            if (fullpows[ii] > minpow)
+                fullpows[ii] = 1.0;
         sumpows = gen_fvect(numtosearch);
         memcpy(sumpows, fullpows, sizeof(float) * numtosearch);
         for (ii = 2; ii <= numharmsum; ii++) {
