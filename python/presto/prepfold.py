@@ -246,6 +246,7 @@ class pfd(object):
         self.DOFnom = float(self.proflen) - 1.0
         # corrected number of degrees of freedom due to inter-bin correlations
         self.dt_per_bin = self.curr_p1 / self.proflen / self.dt
+        self.events = self.is_event_fold()
         self.DOFcor = self.DOFnom * self.DOF_corr()
         infile.close()
         self.barysubfreqs = None
@@ -424,6 +425,9 @@ class pfd(object):
         ``dt_per_bin`` is the width of a profile bin in samples (pulse
         period / nbins / sample time).
 
+        Events go into one bin each, so there is no correction (i.e. a factor
+        of 1) if ``self.events`` is True, as in ``prepfold``.
+
         Returns
         -------
         float
@@ -431,11 +435,35 @@ class pfd(object):
             root can also be used to 'inflate' the profile RMS, e.g. for
             radiometer-equation flux density estimates.
         """
+        if self.events:
+            return 1.0
         power, factor = 1.806, 0.96  # From Monte Carlo
         return (
             self.dt_per_bin
             * factor
             * (1.0 + self.dt_per_bin ** (power)) ** (-1.0 / power)
+        )
+
+    def is_event_fold(self) -> bool:
+        """
+        Return whether the fold was made from events (``prepfold -events``).
+
+        The ``.pfd`` file does not say so, but for events prepfold uses the
+        Poisson variance, so that in the statistics of every interval the
+        variance is exactly equal to the average (for the data and for the
+        profile). Measured variances never are.
+
+        Returns
+        -------
+        bool
+            True if the fold was made from events.
+        """
+        data_avg, data_var = self.stats[:, :, 1], self.stats[:, :, 2]
+        prof_avg, prof_var = self.stats[:, :, 4], self.stats[:, :, 5]
+        return bool(
+            (prof_avg > 0.0).any()
+            and (data_avg == data_var).all()
+            and (prof_avg == prof_var).all()
         )
 
     def use_for_timing(self) -> bool:
