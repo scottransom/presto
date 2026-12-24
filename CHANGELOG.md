@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`events.Htest_exact()` applies the photon weights.** They were only used in the
+   normalization, not in the sums over the photons, so the weighted H statistic was far
+   too high (46 instead of 2.5 on average for uniform phases with random weights) and
+   did not depend on which photon had which weight. New `tests/test_events.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
