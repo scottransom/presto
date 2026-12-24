@@ -2159,6 +2159,7 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
     char *outfilenm = fc->outfilenm;
     /* Write and plot the results and cleanup */
 
+    pflags->pdsearch = !(cmd->nosearchP || cmd->nopdsearchP);
     {
         double perr, pderr, pdderr;
         char out[100];
@@ -2181,7 +2182,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->bary.p1, search->bary.p2,
-                            search->bary.p3, &perr, &pderr, &pdderr);
+                            search->bary.p3, &perr, &pderr, &pdderr,
+                            pflags->pdsearch);
 
                 nice_output_2(out, search->bary.p1, perr, 0);
                 printf("Best period        (s)  =  %s\n", out);
@@ -2198,7 +2200,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->topo.p1, search->topo.p2,
-                            search->topo.p3, &perr, &pderr, &pdderr);
+                            search->topo.p3, &perr, &pderr, &pdderr,
+                            pflags->pdsearch);
 
                 nice_output_2(out, search->topo.p1, perr, 0);
                 printf("Best period        (s)  =  %s\n", out);
@@ -2241,7 +2244,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->bary.p1, search->bary.p2,
-                            search->bary.p3, &perr, &pderr, &pdderr);
+                            search->bary.p3, &perr, &pderr, &pdderr,
+                            pflags->pdsearch);
 
                 nice_output_2(out, search->bary.p1, perr, 0);
                 printf("Best barycentric period        (s)  =  %s\n", out);
@@ -2274,7 +2278,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->topo.p1, search->topo.p2,
-                            search->topo.p3, &perr, &pderr, &pdderr);
+                            search->topo.p3, &perr, &pderr, &pdderr,
+                            pflags->pdsearch);
 
                 nice_output_2(out, search->topo.p1, perr, 0);
                 printf("Best topocentric period        (s)  =  %s\n", out);

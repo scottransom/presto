@@ -1185,7 +1185,7 @@ double DOF_corr(double dt_per_bin);
 
 void fold_errors(double *prof, int proflen, double dt, double N, 
 		 double datavar, double p, double pd, double pdd, 
-		 double *perr, double *pderr, double *pdderr);
+		 double *perr, double *pderr, double *pdderr, int pdsearch);
 /* Calculate estimates for the errors in period p-dot and   */
 /* p-dotdot using Middleditch's error formula.  The routine */
 /* calculates the errors for each Fourier harmonic present  */
@@ -1204,6 +1204,7 @@ void fold_errors(double *prof, int proflen, double dt, double N,
 /*      'perr' is the returned period error                 */
 /*      'pderr' is the returned p-dot error                 */
 /*      'pdderr' is the returned p-dotdot error             */
+/*      'pdsearch' is 1 if p-dot was searched too           */
 
 double foldfile(FILE *datafile, double dt, double tlo, 
 		double *prof, int numprof, double startphs, 
