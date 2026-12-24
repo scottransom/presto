@@ -114,8 +114,6 @@ def process_birds(birdlines, T, baryv, info):
     # but required for the _really_ bright ones
     min_psr_width = 40.0 / T
     for line in birdlines:
-        bary = 0
-        baryfact = 1.0
         line = line[:-1]
         if len(line) <= 3 or line[0] == "#":
             continue
@@ -144,19 +142,19 @@ def process_birds(birdlines, T, baryv, info):
         else:
             words = line.split()
             increase_width = 0
-            bary = 0
+            # Freqs are topocentric unless the 'bary' column says otherwise.
+            # Convert them to the frame of the data:  f_bary = f_topo * (1 + v/c)
+            bary = int(words[4]) if len(words) >= 5 else 0
+            if info.bary:
+                baryfact = 1.0 if bary else (1.0 + baryv)
+            else:
+                baryfact = 1.0 / (1.0 + baryv) if bary else 1.0
             if len(words) >= 3:
                 freq = float(words[0])
                 width = float(words[1])
                 numharm = int(words[2])
                 if len(words) >= 4:
                     increase_width = int(words[3])
-                    if len(words) >= 5:
-                        bary = int(words[4])
-                        if info.bary:
-                            baryfact = 1.0 if bary else (1.0 + baryv)
-                        else:
-                            baryfact = (1.0 + baryv) if bary else 1.0
                 trains += 1
                 if increase_width:
                     for harm in range(1, numharm + 1):
@@ -166,7 +164,7 @@ def process_birds(birdlines, T, baryv, info):
                         birds.append((freq * harm * baryfact, width))
             else:
                 freqs += 1
-                birds.append((float(words[0]), float(words[1])))
+                birds.append((float(words[0]) * baryfact, float(words[1])))
     print(
         "  Read %d freqs, %d pulsars, and %d harmonic series." % (freqs, psrs, trains)
     )
@@ -263,7 +261,8 @@ The 'grow' flag specifies if the width for each harmonic increases in size.
 That is sometimes useful for some types of RFI or for binary pulsars.
 
 The 'bary' column tells whether the specified freq is barycentric
-or not (i.e. topocentric, like pure, local, RFI tones).
+or not (i.e. topocentric, like pure, local, RFI tones).  Without it, the
+freq is topocentric.  Freqs are converted to match the .fft file.
 
 Example .birds file:
 #-------------------------------------
