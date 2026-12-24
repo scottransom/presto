@@ -368,6 +368,37 @@ int phcalc(double mjd0, double mjd1, int last_index, double *phase, double *psrf
 }
 
 
+/* The length of the pulsar names in polycos from tempo2 (longer names are cut) */
+#define POLYCO_NAMELEN 10
+
+static int polyco_name_length(FILE * fp, char *pname)
+/* Return how many characters of the names in the polyco file fp must match  */
+/* pname:  the whole name, if the file has it, so that a file can hold       */
+/* several pulsars with similar names (e.g. in a globular cluster).  If not, */
+/* only the first 4, so that shortened or differently written names work.    */
+/* Leaves the position in the file unchanged.                                */
+{
+    char name[100], buffer[100], other[100] = "";
+    long start = ftell(fp);
+
+    while (fgets(buffer, 90, fp) != NULL) {
+        if (sscanf(buffer, "%s", name) != 1)
+            continue;
+        if (strncmp(pname, name, POLYCO_NAMELEN) == 0) {
+            fseek(fp, start, SEEK_SET);
+            return POLYCO_NAMELEN;
+        }
+        if (other[0] == '\0' && strncmp(pname, name, 4) == 0)
+            strcpy(other, name);
+    }
+    if (other[0] != '\0')
+        printf("\nWarning:  No polycos for '%s'.  Using those for '%s'.\n",
+               pname, other);
+    fseek(fp, start, SEEK_SET);
+    return 4;
+}
+
+
 int getpoly_set(polycoset * set, double mjd, double duration, double *dm,
                 FILE * fp, char *pname)
 /* A NULL set means the default set (as used by getpoly()) */
@@ -391,7 +422,7 @@ int getpoly_set(polycoset * set, double mjd, double duration, double *dm,
     long int mjddummy;
     int binary;
 
-    int j, k, kk, len;
+    int j, k, kk, len, namelen;
     int nblk0, ncoeff0;
     double mjdcheck;
 
@@ -400,9 +431,10 @@ int getpoly_set(polycoset * set, double mjd, double duration, double *dm,
     mjdend = mjd + duration;
     j = 0;
     grow_polycoset(set, 1);
+    namelen = polyco_name_length(fp, pname);
     while (fgets(buffer, 90, fp) != NULL) {
-        sscanf(buffer, "%s", testname);
-        if (strncmp(pname, testname, 4) == 0) {
+        sscanf(buffer, "%14s", testname);
+        if (strncmp(pname, testname, namelen) == 0) {
             sscanf(buffer, "%s%s%f%ld%lf%lf%lf",
                    name0, date0, &r, &mjddummy, &set->mjd1mid[j], &dm0, &z40);
             fgets(buffer, 80, fp);
