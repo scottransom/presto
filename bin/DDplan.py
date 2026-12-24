@@ -818,7 +818,8 @@ from '%s'
         dDMs = [m.dDM for m in methods]
         dsubDMs = [m.dsubDM for m in methods]
         startDMs = [m.loDM for m in methods]
-        downsamps = [m.downsamp for m in methods]
+        # NumPy 2 would write these as np.int64(1)
+        downsamps = [int(m.downsamp) for m in methods]
         dmspercalls = [m.DMs_per_prepsub for m in methods]
         subcalls = [m.numprepsub for m in methods]
         basename, ext = os.path.splitext(args[0])
