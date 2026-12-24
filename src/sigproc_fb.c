@@ -401,6 +401,8 @@ int read_filterbank_header(sigprocfb * fb, FILE * inputfile)
     else
         fb->N = (chkfilelen(inputfile, 1) - fb->headerlen) / \
             (fb->nchans * (fb->nbits / 8));
+    if (fb->nifs > 1)
+        fb->N /= fb->nifs;
     return totalbytes;
 }
 
@@ -443,6 +445,8 @@ void read_filterbank_files(struct spectra_info *s)
     } else {
         s->num_polns = fb.nifs;
         strncpy(s->poln_order, fb.ifstream, 8);
+        // Two IFs are summed unless the user chose one of them
+        s->summed_polns = (s->num_polns == 2 && s->use_poln == 0);
     }
     // Position info
     {
@@ -492,7 +496,7 @@ void read_filterbank_files(struct spectra_info *s)
     s->min_spect_per_read = 1;  // Can read a single spectra at a time
     // allocate the raw data buffers
     cdatabuffer = gen_bvect(s->bytes_per_subint);
-    fdatabuffer = gen_fvect(s->spectra_per_subint * s->num_channels);
+    fdatabuffer = gen_fvect(s->samples_per_subint);
     s->padvals = gen_fvect(s->num_channels);
     for (ii = 0; ii < s->num_channels; ii++)
         s->padvals[ii] = 0.0;
@@ -535,6 +539,13 @@ void read_filterbank_files(struct spectra_info *s)
             fprintf(stderr,
                     "Error:  num chans %d in file #%d does not match original num chans %d!!\n",
                     fb.nchans, ii + 1, s->num_channels);
+            exit(1);
+        }
+        if (s->num_polns != (fb.sumifs ? 1 : fb.nifs)) {
+            fprintf(stderr,
+                    "Error:  num IFs %d in file #%d does not match "
+                    "original num IFs %d!!\n",
+                    fb.nifs, ii + 1, s->num_polns);
             exit(1);
         }
         if (s->bits_per_sample != fb.nbits) {
@@ -613,6 +624,35 @@ long long offset_to_filterbank_spectra(long long specnum, struct spectra_info *s
 }
 
 
+static void select_filterbank_ifs(float *outdata, float *indata,
+                                  int numspect, struct spectra_info *s)
+// Each time sample in indata has s->num_polns IFs with s->num_channels
+// channels each.  Copy the IF chosen by the user or, if none was
+// chosen, sum the two of them.
+{
+    int ii, jj;
+    const int numchan = s->num_channels;
+    const int ifnum = (s->use_poln > 0) ? s->use_poln - 1 : 0;
+
+    // The header does not say what the IFs are (e.g. AABBCRCI or IQUV)
+    if (s->num_polns > 2 && s->use_poln == 0) {
+        fprintf(stderr,
+                "\nError:  '%s' has %d IFs.  Please choose one with -if.\n",
+                s->filenames[0], s->num_polns);
+        exit(1);
+    }
+    for (ii = 0; ii < numspect; ii++) {
+        float *outptr = outdata + (long long) ii * numchan;
+        const float *inptr = indata + (long long) ii * s->samples_per_spectra;
+
+        memcpy(outptr, inptr + ifnum * numchan, numchan * sizeof(float));
+        if (s->use_poln == 0)
+            for (jj = 0; jj < numchan; jj++)
+                outptr[jj] += inptr[numchan + jj];
+    }
+}
+
+
 int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
 // This routine reads a single block (i.e subint) from the input files
 // which contain raw data in SIGPROC filterbank format.  If padding is
@@ -637,7 +677,13 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
     if (s->flip_bytes) {        // byte-swap if necessary
         /* Need to add this later */
     }
-    convert_filterbank_block(fdataptr, cdatabuffer, numread, s);
+    if (s->num_polns > 1) {
+        convert_filterbank_block(fdatabuffer, cdatabuffer,
+                                 numread * s->num_polns, s);
+        select_filterbank_ifs(fdataptr, fdatabuffer, numread, s);
+    } else {
+        convert_filterbank_block(fdataptr, cdatabuffer, numread, s);
+    }
 
     if (numread == numtoread) { // Got all we needed
         *padding = 0;
