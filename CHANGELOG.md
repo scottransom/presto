@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **`prepfold` removes binary orbits with the delay at the emission time.**  The Roemer
+   delay was evaluated at the arrival time of each sample or event, whereas in the BT
+   and DD models it depends on the emission time.  So a fold with the correct orbit
+   still had a drift along the orbit, e.g. 0.7 turns in 3 hours for J1807-2500B.  This
+   affected folds where `prepfold` handles the orbit itself (`-par` with barycentered
+   data, `-psr`, and `-bin`), but not those with polycos.  New
+   `tests/test_prepfold_orbit.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

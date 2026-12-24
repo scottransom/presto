@@ -1114,27 +1114,24 @@ void setup_orbit_delays(Cmdline *cmd, infodata *idata, foldcand *fc,
     /* Determine the phase delays caused by the orbit if needed */
 
     if (binary && !cmd->eventsP) {
-        double orbdt = 1.0, startE = 0.0;
+        double orbdt = 1.0;
 
         /* Save the orbital solution every half second               */
         /* The times in *tp are now calculated as barycentric times. */
         /* Later, we will change them to topocentric times after     */
         /* applying barycentric corrections to Ep.                   */
 
-        startE = keplers_eqn(search->orb.t, search->orb.p, search->orb.e, 1.0E-15);
         if (T > 2048)
             orbdt = 0.5;
         else
             orbdt = T / 4096.0;
         numbinpoints = (long) floor(T / orbdt + 0.5) + 1;
-        Ep = dorbint(startE, numbinpoints, orbdt, &search->orb);
+        Ep = gen_dvect(numbinpoints);
         tp = gen_dvect(numbinpoints);
-        for (ii = 0; ii < numbinpoints; ii++)
+        for (ii = 0; ii < numbinpoints; ii++) {
             tp[ii] = ii * orbdt;
-
-        /* Convert Eccentric anomaly to time delays */
-
-        E_to_phib(Ep, numbinpoints, &search->orb);
+            Ep[ii] = orbit_delay(search->orb.t + tp[ii], &search->orb);
+        }
         numdelays = numbinpoints;
         if (search->bepoch == 0.0)
             search->orb.t = -search->orb.t / SECPERDAY + search->tepoch;
@@ -1309,13 +1306,8 @@ void fold_events(Cmdline *cmd, infodata *idata, foldcand *fc, double T,
         parttimes = gen_dvect(fc->npart);
         for (ii = 0; ii < numevents; ii++) {
             event = events[ii];
-            if (binary) {
-                double tt, delay;
-                tt = fmod(search->orb.t + event, search->orb.p);
-                delay = keplers_eqn(tt, search->orb.p, search->orb.e, 1.0E-15);
-                E_to_phib(&delay, 1, &search->orb);
-                event -= delay;
-            }
+            if (binary)
+                event -= orbit_delay(search->orb.t + event, &search->orb);
             partnum = (int) floor(event * dtmp);
             if (!cmd->polycofileP)
                 phase = event * (event * (event * tfdd + tfd) + tf);

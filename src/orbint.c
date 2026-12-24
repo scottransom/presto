@@ -185,6 +185,29 @@ void E_to_phib(double *E, long numpoints, orbitparams * orb)
 }
 
 
+double orbit_delay(double t, orbitparams * orb)
+/* Return the Roemer delay (s) of a pulse that arrives t seconds after  */
+/* periastron.  The delay depends on the emission time, t - delay, as   */
+/* in the BT model, so iterate.  This converges quickly, since each     */
+/* step reduces the error by about the orbital velocity / c.            */
+{
+    int ii;
+    double te, last, delay = 0.0;
+
+    for (ii = 0; ii < 50; ii++) {
+        last = delay;
+        te = fmod(t - delay, orb->p);
+        if (te < 0.0)
+            te += orb->p;
+        delay = keplers_eqn(te, orb->p, orb->e, 1.0E-15);
+        E_to_phib(&delay, 1, orb);
+        if (fabs(delay - last) < 1.0E-10)
+            break;
+    }
+    return delay;
+}
+
+
 void E_to_z(double *E, long numpoints, double p_psr, double T, orbitparams * orb)
 /* Convert eccentric anomalys (*E) to Fourier f-dots */
 {

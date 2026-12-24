@@ -76,6 +76,11 @@ double lin_interp_E(double *E, double currenttime, double to, \
 /* evenly tabulated dat vector *E.                            */
 
 
+double orbit_delay(double t, orbitparams *orb);
+/* Return the Roemer delay (s) of a pulse that arrives t seconds after */
+/* periastron, evaluated at its emission time (t - delay).             */
+
+
 /* Convert eccentric anomalies returned by dorbint into: */
 
 void E_to_phib(double *E, long numpoints, orbitparams *orb);
