@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **SIGPROC files with `foff > 0` get the right channel frequencies.** `fch1` was
+   always taken as the highest frequency, so the band was too low by almost its full
+   width, and the data were dedispersed with wrong delays. Files with different channel
+   orders can no longer be combined. New `tests/test_sigproc_foff.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
