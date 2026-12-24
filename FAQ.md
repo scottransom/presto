@@ -946,6 +946,11 @@ especially really bright ones. It helps if your stepsize in the P/Pdot plane is
 very fine (use the `-fine` option, for instance, and use more bins in the pulse
 profile).
 
+The period is quoted for the start of the observation, where it is correlated
+with p-dot. So if you search both, the period error includes the contribution
+from the p-dot error, and it is about 4 times larger than for a fold where p-dot
+is fixed (`-nopdsearch`).
+
 De-reddening the time series data also helps as that makes the noise more like
 gaussian white noise (which the error derivations assumed).
 
