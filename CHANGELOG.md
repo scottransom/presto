@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch` no longer writes uninitialized bytes to the `.cand` file.**  Each
+   `fourierprops` record has 8 bytes of padding, which held whatever was in memory, so
+   two identical runs could give different files.  They are now zero.  The values and
+   the file format are unchanged.  New `tests/test_cand_file.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

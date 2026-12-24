@@ -326,7 +326,8 @@ int main(int argc, char *argv[])
             print_percent_complete(ii, numcands, "optimization", 0);
 
             /* Calculate the properties of the fundamentals */
-            props = (fourierprops *) malloc(sizeof(fourierprops) * numcands);
+            /* (calloc() so that the padding in the .cand file is zeros) */
+            props = (fourierprops *) calloc(numcands, sizeof(fourierprops));
             listptr = cands;
             for (ii = 0; ii < numcands; ii++) {
                 cand = (accelcand *) (listptr->data);
