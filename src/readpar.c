@@ -245,6 +245,9 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
     psr->pd = -psr->fd * psr->p * psr->p;
     psr->pdd = (2.0 * (fd * fd) / f - psr->fdd) / (f * f);
     if (binary) {
+        const double pb0 = psr->orb.p;  /* The orbital period at T0 */
+        double dt;
+
         psr->orb.p += psr->orb.pd * orbdifft;
         psr->orb.w += psr->orb.wd * orbdifft;
         psr->orb.x += xd * orbdifft;
@@ -262,7 +265,11 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
         /* psr->orb.t is in seconds, _not_ MJD.  It represents the */
         /* time in sec _since_ the last periastron passage, _not_  */
         /* when the next periastron will occur....                 */
-        psr->orb.t = fmod((epoch - psr->orb.t) * SECPERDAY, psr->orb.p);
+        /* With PBDOT, the number of orbits since T0 is (as in TEMPO)    */
+        /* dt / PB - 0.5 * PBDOT * (dt / PB)^2, with PB the value at T0. */
+        dt = (epoch - psr->orb.t) * SECPERDAY;
+        dt -= 0.5 * psr->orb.pd * dt * dt / pb0;
+        psr->orb.t = fmod(dt, pb0) * (psr->orb.p / pb0);
         if (psr->orb.t < 0.0)
             psr->orb.t += psr->orb.p;
         psr->orb.w = fmod(psr->orb.w, 360.0);
