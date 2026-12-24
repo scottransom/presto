@@ -35,6 +35,8 @@ J2000 = 51544.5
 #  T0       Epoch of periastron passage of 1st orbit (MJD)
 #  TASC     Epoch of ascending node passage (MJD)
 #  PB       Period of 1st orbit (days)
+#  FB0      Alternative for PB: orbital frequency (Hz)
+#  FB       Alternative for FB0
 #  OM       Longitude of periastron passage, 2st orbit (deg)
 #  EPS1     First Laplace parameter [eccentricity times sin(omega)]
 #  EPS2     Second Laplace parameter [eccentricity times cos(omega)]
@@ -75,6 +77,7 @@ float_keys = [
     "T0",
     "PB",
     "PBDOT",
+    "FB",
     "OM",
     "OMDOT",
     "EPS1",
@@ -227,6 +230,8 @@ class psr_par(object):
             setattr(self, "F0", 1.0 / self.P0)
         if hasattr(self, "F0"):
             setattr(self, "P0", 1.0 / self.F0)
+        if hasattr(self, "FB"):
+            setattr(self, "FB0", self.FB)
         if hasattr(self, "FB0"):
             setattr(self, "PB", (1.0 / self.FB0) / pc.SECPERDAY)
         if hasattr(self, "P0_ERR"):
