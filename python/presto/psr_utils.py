@@ -5,7 +5,17 @@ from collections.abc import Callable
 
 import numpy as np
 import numpy.fft as FFT
-from scipy.special import ndtr, ndtri, chdtrc, chdtri, fdtrc, i0, kolmogorov
+from scipy.special import (
+    ndtr,
+    ndtri,
+    ndtri_exp,
+    log_ndtr,
+    chdtrc,
+    chdtri,
+    fdtrc,
+    i0,
+    kolmogorov,
+)
 from scipy.optimize import leastsq
 from scipy.optimize import bisect as bisect_solve
 
@@ -2010,7 +2020,7 @@ def calc_phs(
         ([0.0], np.cumprod(1.0 / (np.arange(float(n)) + 1.0)))
     )
     p = np.poly1d((taylor_coeffs * nargs)[::-1])
-    return np.fmod(p(t), 1.0)
+    return np.mod(p(t), 1.0)  # not fmod(), which is negative before refMJD
 
 
 def calc_freq(
@@ -2435,7 +2445,6 @@ def expcos_profile(N: int, phase: float, fwhm: float) -> np.ndarray:
     numpy.ndarray
         The pulse profile with `N` bins.
     """
-    from presto.simple_roots import secant
 
     def fwhm_func(k, fwhm=fwhm):
         if fwhm < 0.02:
@@ -2451,8 +2460,8 @@ def expcos_profile(N: int, phase: float, fwhm: float) -> np.ndarray:
         # The following is from expanding of iO(x) as x->Infinity.
         k = np.log(2.0) / (1.0 - np.cos(pc.PI * fwhm))
         # print("Expansion:  k = %f  FWHM = %f" % (k, fwhm_func(k, 0.0)))
-        phsval = np.fmod(phsval + phi, pc.TWOPI)
-        phsval = np.where(np.greater(phsval, pc.PI), phsval - pc.TWOPI, phsval)
+        # Wrap to -PI to PI
+        phsval = np.mod(phsval + phi + pc.PI, pc.TWOPI) - pc.PI
         denom = (
             1
             + 1 / (8 * k)
@@ -2467,7 +2476,8 @@ def expcos_profile(N: int, phase: float, fwhm: float) -> np.ndarray:
             np.exp(k * (np.cos(phsval) - 1.0)) / denom,
         )
     else:
-        k = secant(fwhm_func, 1e-8, 0.5)
+        # k is ~351 for the narrowest pulse here (FWHM = 0.02)
+        k = bisect_solve(fwhm_func, 1e-8, 400.0, xtol=1e-14)
         norm = 1.0 / (i0(k) - np.exp(-k))
         # print("Full Calc:  k = %f  FWHM = %f" % (k, fwhm_func(k, 0.0)))
     if k < 0.05:
@@ -3214,7 +3224,7 @@ def sigma_power(power: float | np.ndarray) -> float | np.ndarray:
     """
     if np.isscalar(power):
         return (
-            np.sqrt(2.0 * power - np.log(pc.PI * power))
+            extended_equiv_gaussian_sigma(-power)  # log(prob) = -power
             if power > 36.0
             else equivalent_gaussian_sigma(prob_power(power))
         )
@@ -3276,7 +3286,7 @@ def power_at_sigma(sigma: float) -> float:
         The approximate normalized power level equivalent to a detection of
         significance `sigma`.
     """
-    return sigma**2 / 2.0 + np.log(np.sqrt(pc.PIBYTWO) * sigma)
+    return -log_ndtr(-sigma)
 
 
 def powersum_at_sigma(sigma: float, nsum: int) -> float:
@@ -3316,7 +3326,8 @@ def cand_sigma(N: int, power: float) -> float:
         The sigma of the candidate, accounting for the number of bins
         searched.
     """
-    return ndtri(1.0 - N * prob_power(power))
+    # Use log(prob), since 1 - prob rounds to 1 for strong candidates
+    return -ndtri_exp(np.log(N) - power)
 
 
 def fft_max_pulsed_frac(N: int, numphot: int, sigma: float = 3.0) -> float:
