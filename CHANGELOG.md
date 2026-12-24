@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **The local power is no longer too low within about 15 bins of the ends of an FFT.**
+   `get_localpower()` and `get_localpower3d()` divided by 20 bins even when part of the
+   window was outside the data, so the level could be half of the true one, and the
+   optimized ("coherent") power of a slow candidate up to twice too high.  `sifting.py`
+   computes its sigmas from those powers: for a 7.6-sigma signal at bin 6 it gave 11.5,
+   and now gives 8.5.  Farther from the ends nothing changes.  New
+   `tests/test_localpower.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
