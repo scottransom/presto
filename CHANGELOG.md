@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **The candidate optimizer of jerk searches no longer reads outside its array.**  With
+   8 or more harmonics, `max_rzw_arr_harmonics()` started the volume of some harmonics
+   one bin too high for some frequencies (1 in 8 with 8 harmonics), so its lowest points
+   came from the previous row or from before the array.  A signal exactly at the low end
+   of the optimized range was found up to 1/4 bin (of the highest harmonic) off.  The
+   candidate files of 30 test searches did not change.  New
+   `tests/test_maximize_rzw.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
