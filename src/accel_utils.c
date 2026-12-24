@@ -1987,8 +1987,10 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
     obs->T = idata->dt * idata->N;
     /* -flo and -fhi have defaults, so floP and fhiP are always set.  */
     /* -rlo and -rhi have none, so if given they take precedence.     */
+    /* The subharmonics only line up if the search starts on a whole  */
+    /* bin, so round down.                                            */
     if (cmd->rloP)
-        obs->rlo = cmd->rlo;
+        obs->rlo = floor(cmd->rlo);
     else
         obs->rlo = floor(cmd->flo * obs->T);
     if (obs->rlo < obs->lobin)
