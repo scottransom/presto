@@ -1,4 +1,7 @@
 ## Development (unreleased, since v6.4.0):
+ * **`psr_utils.fft_max_pulsed_frac()` returns the correct limit.** It divided by the
+   number of FFT bins instead of the number of photons, so the limit was wrong by a
+   factor of `numphot / N`. New `tests/test_max_pulsed_frac.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

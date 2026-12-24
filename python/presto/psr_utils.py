@@ -3343,7 +3343,8 @@ def fft_max_pulsed_frac(N: int, numphot: int, sigma: float = 3.0) -> float:
     # noise spike that would appear somewhere in N bins
     # at the 'sigma' level
     power_required = -np.log((1.0 - ndtr(sigma)) / N)
-    return np.sqrt(4.0 * numphot * power_required) / N
+    # The mean power of a sinusoid with pulsed fraction a is numphot * a**2 / 4
+    return np.sqrt(4.0 * power_required / numphot)
 
 
 def p_to_f(p: float, pd: float, pdd: float | None = None) -> list[float]:
