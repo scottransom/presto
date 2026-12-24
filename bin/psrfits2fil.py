@@ -50,7 +50,11 @@ def translate_header(psrfits_file):
                          np.abs(subint_hdr['CHAN_BW'])/2.0
     fil_header["foff"] = -1.0*np.abs(subint_hdr['CHAN_BW'])
     fil_header["nchans"] = subint_hdr['NCHAN']
-    fil_header["nifs"] = subint_hdr['NPOL']
+    # read_subint() returns total intensity (i.e. one IF) for these orders
+    if psrfits_file.poln_order in ("AABB", "AABBCRCI", "IQUV"):
+        fil_header["nifs"] = 1
+    else:
+        fil_header["nifs"] = subint_hdr['NPOL']
 
     return fil_header
 
