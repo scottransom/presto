@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **SIGPROC files with more than one IF are read correctly.** The IFs were read as
+   consecutive time samples, part of the data was skipped, and `-if` did nothing. Two
+   IFs are now summed, or `-if` chooses one. With more than two IFs `-if` is required.
+   New `tests/test_sigproc_ifs.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
