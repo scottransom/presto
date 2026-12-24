@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`rfifind` no longer counts harmonic sums twice in its birdie tables.**  When the
+   candidate list of `search_fft()` grew, an inner loop reused the variable of the
+   search loop, so the search jumped back to a low bin and added the subharmonics
+   again.  That gave duplicate candidates with sums that were too high: for a pure 50 Hz
+   tone, the "most significant birdie" was at 100 Hz.  Masks do not change.  New
+   `tests/test_rfifind_birdies.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
