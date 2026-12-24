@@ -3296,7 +3296,7 @@ def powersum_at_sigma(sigma: float, nsum: int) -> float:
         The approximate sum of `nsum` normalized powers equivalent to a
         detection of significance `sigma`.
     """
-    return 0.5 * chdtri(2.0 * nsum, 1.0 - ndtr(sigma))
+    return 0.5 * chdtri(2.0 * nsum, ndtr(-sigma))
 
 
 def cand_sigma(N: int, power: float) -> float:
