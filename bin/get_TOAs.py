@@ -477,6 +477,10 @@ if __name__ == "__main__":
                     )
                     # tau and tau_err are the predicted phase of the pulse arrival
                     tau, tau_err = shift / len(prof), eshift / len(prof)
+                    # A rotated or Gaussian template peaks at index 0, i.e. in the
+                    # center of the first bin of the fold, which is at phase 0.5/n
+                    if rotate_prof or templatefilenm is None:
+                        tau += 0.5 / fold_pfd.proflen
                     # Note: "error" flags are shift = 0.0 and eshift = 999.0
 
                     # If that failed, use a time-domain correlation
