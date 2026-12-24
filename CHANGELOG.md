@@ -1,4 +1,6 @@
 ## Development (unreleased, since v6.4.0):
+ * **The sifting note for a known birdie period gives the period of the candidate.** It
+   printed 1000 times the frequency instead. New test in `tests/test_sifting.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
