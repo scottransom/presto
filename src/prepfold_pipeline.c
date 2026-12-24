@@ -1936,6 +1936,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                 0;
             double lodm = 0.0, ddm = 0.0;
             double *delays, *pd_delays, *pdd_delays, *ddprofs = search->rawfolds;
+            double *midtimes;
             foldstats *ddstats = search->stats;
 
             if (cmd->searchpddP)
@@ -1943,6 +1944,15 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
             delays = gen_dvect(fc->npart);
             pd_delays = gen_dvect(fc->npart);
             pdd_delays = gen_dvect(fc->npart);
+
+            /* The profile of a part is for the middle of that part.  Using */
+            /* the start instead only shifts the phase for an offset in f,  */
+            /* but for one in f-dot it gives a drift, i.e. a wrong period.  */
+
+            midtimes = gen_dvect(fc->npart);
+            dtmp = (fc->npart > 1) ? 0.5 * parttimes[1] : 0.0;
+            for (ii = 0; ii < fc->npart; ii++)
+                midtimes[ii] = parttimes[ii] + dtmp;
 
             if (fc->nsub > 1) {        /* This is only for doing DM searches */
                 ddprofs = gen_dvect(fc->npart * search->proflen);
@@ -2045,7 +2055,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                     for (ii = 0; ii < fc->npart; ii++)
                         pdd_delays[ii] = cmd->searchpddP ?
                             fdotdot2phasedelay(fdotdots[ipdd],
-                                               parttimes[ii]) * search->proflen : 0.0;
+                                               midtimes[ii]) * search->proflen : 0.0;
 
                     for (ipd = 0; ipd < numtrials; ipd++) {     /* Loop over the pds */
                         if (!cmd->nopdsearchP)
@@ -2056,7 +2066,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                         for (ii = 0; ii < fc->npart; ii++)
                             pd_delays[ii] = pdd_delays[ii] +
                                 fdot2phasedelay(fdots[ipd],
-                                                parttimes[ii]) * search->proflen;
+                                                midtimes[ii]) * search->proflen;
 
                         for (ip = 0; ip < numtrials; ip++) {    /* Loop over the ps */
                             if (!cmd->nopsearchP)
@@ -2131,6 +2141,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
             vect_free(delays);
             vect_free(pd_delays);
             vect_free(pdd_delays);
+            vect_free(midtimes);
             if (fc->nsub > 1) {
                 vect_free(ddprofs);
                 free(ddstats);
