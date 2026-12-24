@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`single_pulse_search.py` no longer drops good pulses that follow a bad block and a
+   bright pulse.** The block numbers of the candidates were not updated when related
+   candidates were removed, so the "bad" label moved to later pulses in the same chunk.
+   New `tests/test_single_pulse_search.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
