@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`prepsubband` also uses the data after a gap for the average that fills it.**  The
+   statistics stopped for good at the first block with padding, so data starting in or
+   just before a gap were padded with zeros.  `mpiprepsubband` did the same.  `prepdata`
+   no longer averages the last block of the padding, and blocks of filterbank data that
+   begin with the end of a gap are now marked as padded.  New
+   `tests/test_prepsubband_gap_stats.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

@@ -976,9 +976,12 @@ static int get_data(float **outdata, int blocksperread,
     static float *currentdata, *lastdata, *currentdsdata, *lastdsdata;
     static float *frawdata;
     static double blockdt;
+    static int padreads = 0;
     int totnumread = 0, gotblock = 0, numread = 0;
     int ii, jj, tmppad = 0, nummasked = 0;
 
+    if (padreads)
+        padreads--;
     if (firsttime) {
         if (cmd->maskfileP)
             maskchans = gen_ivect(insubs ? s->num_files : s->num_channels);
@@ -1038,7 +1041,7 @@ static int get_data(float **outdata, int blocksperread,
                 prep_subbands(currentdata, frawdata, idispdts, cmd->nsub, s,
                               0, maskchans, &nummasked, obsmask);
             if (tmppad)
-                *padding = 1;
+                padreads = 3;
         }
     }
     while (1) {
@@ -1063,12 +1066,14 @@ static int get_data(float **outdata, int blocksperread,
                         if (!firsttime)
                             totnumread += numread;
                     } else {
-                        *padding = 1;
+                        padreads = 3;
                         for (jj = ii * blocksize; jj < (ii + 1) * blocksize; jj++)
                             currentdata[jj] = 0.0;
                     }
+                    /* The dedispersed data also use the previous read and the  */
+                    /* last block of the one before, so 3 reads have padding.   */
                     if (tmppad)
-                        *padding = 1;
+                        padreads = 3;
                 }
             }
         } else if (insubs) {
@@ -1118,6 +1123,7 @@ static int get_data(float **outdata, int blocksperread,
         } else
             break;
     }
+    *padding = (padreads > 0);
     if (myid > 0) {
         for (ii = 0; ii < local_numdms; ii++)
             float_dedisp(currentdsdata, lastdsdata, dsworklen,

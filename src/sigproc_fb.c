@@ -619,6 +619,7 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
 // returned as 1, then padding was added and statistics should not be
 // calculated.  Return 1 on success.
 {
+    static int partpadded = 0;  // Is there padding in a partly filled block?
     int numread, numtopad = 0, numtoread;
     float *fdataptr = fdata;
 
@@ -640,7 +641,8 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
     convert_filterbank_block(fdataptr, cdatabuffer, numread, s);
 
     if (numread == numtoread) { // Got all we needed
-        *padding = 0;
+        *padding = partpadded;
+        partpadded = 0;
         numbuffered = 0;
         currentblock++;
         goto return_block;
@@ -660,6 +662,7 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
                     add_padding(fdataptr, s->padvals, s->num_channels, numtopad);
                     numpadded += numtopad;
                     numbuffered = 0;
+                    partpadded = 0;
                     currentblock++;
                     // If done with padding reset padding variables
                     if (numpadded == s->num_pad[currentfile]) {
@@ -670,6 +673,7 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
                 } else {        // Need < 1 block (or remaining block) of padding
                     add_padding(fdataptr, s->padvals, s->num_channels, numtopad);
                     numbuffered += numtopad;
+                    partpadded = 1;
                     // Done with padding, so reset padding variables
                     numpadded = 0;
                     currentfile++;
