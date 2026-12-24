@@ -491,7 +491,12 @@ if __name__ == "__main__":
                     )
                     # Not enough structure in the template profile for FFTFIT
                     # so use time-domain correlations instead
-                    tau = psr_utils.measure_phase_corr(prof, template)
+                    # This is the phase to add to the profile to match the template,
+                    # so the pulse is later than the template by minus that
+                    tau = -psr_utils.measure_phase_corr(prof, template)
+                    if rotate_prof:
+                        # As in measure_phase(), refer to the template's fundamental
+                        tau -= np.angle(np.fft.rfft(template)[1]) / TWOPI
                     # This needs to be changed
                     tau_err = 0.1 / len(prof)
 
