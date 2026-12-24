@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`simple_zapbirds.py` converts birdie frequencies to the frame of the data
+   correctly.** In barycentered data, lines of the `.birds` file without the `bary`
+   column were not converted, although an explicit `0` was. In topocentric data,
+   barycentric frequencies were multiplied by (1 + v/c) instead of divided. New
+   `tests/test_zapbirds_bary.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
