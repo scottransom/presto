@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`-numout` gives the requested length if it ends in a gap between files.**
+   `prepdata`, `prepsubband` and `mpiprepsubband` kept the on/off bins of the later
+   files, so with more than two files the `.dat` file was padded far past the length in
+   the `.inf` file. New `tests/test_numout_gap.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

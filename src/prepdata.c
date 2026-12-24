@@ -899,6 +899,7 @@ static void update_infodata(infodata * idata, long datawrote, long padwrote,
         if (idata->onoff[index - 1] > idata->N - 1) {
             idata->onoff[index - 1] = idata->N - 1;
             idata->onoff[index] = idata->N - 1;
+            idata->numonoff = ii;
             break;
         }
         if (idata->onoff[index] > datawrote - 1) {
