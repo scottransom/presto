@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **The `pfd` class gives the right chi^2 and sigma for folds of events.**  It applied
+   the correction for correlated profile bins (`DOF_corr()`), which `prepfold` does not
+   use for `-events`, so the reduced chi^2 was about 1.5 times too high.  Such folds are
+   now recognized from their statistics (new attribute `events`).  New
+   `tests/test_pfd_events.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
