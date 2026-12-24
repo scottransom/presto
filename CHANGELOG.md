@@ -1,4 +1,7 @@
 ## Development (unreleased, since v6.4.0):
+ * **`simple_zapbirds.py` zaps each observation at its own frequencies.** When several
+   observations of equal length were given at once, the barycentric frequencies of the
+   first one were used for all of them. New `tests/test_simple_zapbirds.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
