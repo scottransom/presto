@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **A list of channels or intervals that cannot be read is now an error.**
+   `-ignorechan`, `-zapchan` and `-zapints` (and the lists in `show_pfd`) silently used
+   an empty list if there was a typo, such as `0-9` instead of `0:9`. New
+   `tests/test_ignorechan_errors.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
