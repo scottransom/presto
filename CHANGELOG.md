@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`prepdata -mask` now uses every `rfifind` interval when the dispersion delay is
+   long.** With a delay longer than one block it reads several blocks at once, and it
+   only used the mask of the first and the last interval in them, so RFI in between was
+   left in the time series. The mask is now applied block by block, as in `prepsubband`.
+   New `tests/test_mask_long_delay.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
