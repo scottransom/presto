@@ -27,7 +27,7 @@ static int read_floats(FILE * file, float *data, int numpts, int numchan);
 static int read_shorts(FILE * file, float *data, int numpts, int numchan);
 static int downsample(float outdata[], int numread, int downsampfact);
 static void update_infodata(infodata * idata, long datawrote, long padwrote,
-                            long *barybins, int numbarybins);
+                            long *barybins, int numbarybins, int downsamp);
 
 /* The main program */
 
@@ -672,7 +672,8 @@ int main(int argc, char *argv[])
     }
     if (cmd->downsamp > 1)
         idata.dt = dsdt;
-    update_infodata(&idata, totwrote, padtowrite, diffbins, numdiffbins);
+    update_infodata(&idata, totwrote, padtowrite, diffbins, numdiffbins,
+                    cmd->downsamp);
     writeinf(&idata);
 
     /* Set the padded points equal to the average data point */
@@ -845,7 +846,7 @@ static int downsample(float outdata[], int numread, int downsampfact)
 
 
 static void update_infodata(infodata * idata, long datawrote, long padwrote,
-                            long *barybins, int numbarybins)
+                            long *barybins, int numbarybins, int downsamp)
 /* Update our infodata for barycentering and padding */
 {
     int ii, jj, index;
@@ -860,6 +861,12 @@ static void update_infodata(infodata * idata, long datawrote, long padwrote,
             idata->onoff[3] = idata->N - 1;
         }
         return;
+    } else {
+        /* The onoff bins from the raw data count samples before downsampling */
+        for (ii = 0; ii < idata->numonoff; ii++) {
+            idata->onoff[ii * 2] /= downsamp;
+            idata->onoff[ii * 2 + 1] /= downsamp;
+        }
     }
 
     /* Determine the barycentric onoff bins (approximate) */
