@@ -898,6 +898,13 @@ void output_harmonics(GSList *list, accelobs *obs, infodata *idata)
                 calc_props(cand->derivs[jj], cand->hirs[jj],
                            cand->hizs[jj], cand->hiws[jj], &props);
             }
+            if (obs->numw) {
+                /* calc_props() gives the error of each parameter when the    */
+                /* others are known.  But r and w are correlated (coefficient */
+                /* -sqrt(0.7)), so fitting both increases their errors.       */
+                props.rerr *= sqrt(10.0 / 3.0);
+                props.werr *= sqrt(10.0 / 3.0);
+            }
             calc_rzwerrs(&props, obs->T, &errs);
             if (strncmp(idata->telescope, "None", 4) != 0) {
                 comp_psr_to_cand(&props, idata, notes, 0);

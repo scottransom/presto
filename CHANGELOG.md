@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **Jerk searches quote larger errors for the frequency and for w.**  `calc_props()`
+   gives the error of each parameter with the others known, but r and w are strongly
+   correlated (coefficient -0.84), so fitting both makes their errors 1.83 times
+   larger.  `accelsearch -wmax` now applies that factor to the errors of `FFT 'r'` and
+   `FFT 'w'` in its table of optimized harmonics.  In simulations the true values were
+   off by 2.1-2.2 times the quoted errors (rms); now by about 1.2.  z, and searches
+   without `-wmax`, are unchanged.  New `tests/test_jerk_errors.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
