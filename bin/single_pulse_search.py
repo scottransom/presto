@@ -268,6 +268,22 @@ def read_singlepulse_files(infiles, threshold, T_start, T_end):
     DMs.sort()
     return info0, DMs, candlist, num_v_DMstr
 
+def refit_without_pulse(block, width):
+    """
+    refit_without_pulse(block, width):
+        Leave out the 'width' samples of a de-trended block with the largest sum
+        and return the block de-trended by a line fit to the other samples, and
+        the standard deviation of those (not yet corrected for the trimming).
+    """
+    lobin = np.convolve(block, np.ones(width), 'valid').argmax()
+    bins = np.arange(len(block))
+    rest = np.delete(bins, np.s_[lobin:lobin+width])
+    newblock = block - np.polyval(np.polyfit(rest, block[rest], 1), bins)
+    tmpchunk = np.sort(newblock[rest])
+    trim = len(rest)//40
+    std = np.sqrt((tmpchunk[trim:len(rest)-trim]**2.0).sum() / (0.95*len(rest)))
+    return newblock, std
+
 def main():
     parser = OptionParser(usage)
     parser.add_option("-x", "--xwin", action="store_true", dest="xwin",
@@ -445,6 +461,13 @@ def main():
             if (opts.badblocks):
                 lo_std = median_stds - 4.0 * std_stds
                 hi_std = median_stds + 4.0 * std_stds
+                # A bright pulse also makes the std of its block high.  Keep the
+                # block if the std is normal without the strongest pulse in it.
+                for ii in np.flatnonzero(stds > hi_std):
+                    newblock, std = refit_without_pulse(blocks[ii], max(downfacts))
+                    if lo_std <= 1.148 * std <= hi_std:
+                        blocks[ii][:] = newblock
+                        stds[ii] = 1.148 * std
                 # Determine a list of "bad" chunks.  We will not search these.
                 bad_blocks = np.nonzero((stds < lo_std) | (stds > hi_std))[0]
                 print("    identified %d bad blocks out of %d (i.e. %.2f%%)" % \
