@@ -670,6 +670,7 @@ double chisqr(double *data, int numdata, double avg, double var)
 
 double z2n(double *data, int numdata, double var, int n)
 /* Calculates the Z^2_n of the 'data' which has variance 'var'. */
+/* In pure noise it follows a chi^2 distribution with 2n DOF.   */
 {
     double dtmp, z2nmeas = 0.0;
     double ph;
@@ -686,7 +687,7 @@ double z2n(double *data, int numdata, double var, int n)
       }
       z2nmeas += A * A + B * B;
     }
-    return z2nmeas / numdata / var;
+    return 2.0 * z2nmeas / numdata / var;
 }
 
 
