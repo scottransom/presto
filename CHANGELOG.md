@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`search_bin` adds the right bins when it sums 3 or more harmonics.**  The
+   3-harmonic sum (the default) used the powers at f, f/2 and f/3 instead of f, 2f/3 and
+   f/3, and the sums of 4 and more harmonics were wrong in the same way.  Signals with 3
+   harmonics were found less often (24% instead of 56% in one simulation), and strong
+   signals with 2 harmonics also gave candidates at 2/3 of their true orbital period.
+   `-harmsum 1` and `2` give the same results as before.  New `tests/test_minifft.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
