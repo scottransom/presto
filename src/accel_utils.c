@@ -1825,11 +1825,12 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
         obs->numbins = filelen / 2;
         printf("done.\n");
 
-        /* De-redden it.  Let the median window grow logarithmically all */
-        /* the way to Nyquist, as this code always has.                   */
+        /* De-redden it.  Above 6 Hz use blocks of 500 bins, like "rednoise   */
+        /* -endwidth 500".  With shorter blocks, an accelerated signal that  */
+        /* drifts over most of a block raises the median and is divided by   */
+        /* its own power.                                                    */
         printf("Removing red-noise...");
-        deredden(obs->fft, obs->numbins, 6, 200, 0.5 / idata->dt,
-                 idata->dt * filelen);
+        deredden(obs->fft, obs->numbins, 6, 500, 6.0, idata->dt * filelen);
         printf("done.\n\n");
     }
 
