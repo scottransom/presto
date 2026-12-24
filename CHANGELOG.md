@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`get_TOAs.py` gives the right TOAs if FFTFIT cannot be used.**  If the number of
+   bins is not a power of two (or FFTFIT fails), the script uses a time-domain
+   correlation.  Its phase had the wrong sign: a pulse at phase 0.2 gave a TOA at phase
+   0.8.  With `-t` and without `-r` it also ignored that the template should be rotated.
+   New `tests/test_get_toas_corr.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
