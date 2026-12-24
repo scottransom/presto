@@ -41,36 +41,29 @@ int compare_doubles(const void *a, const void *b)
 int read_toas(FILE *infile, double **toas)
 /* Read a text file containing ASCII text TOAs. */
 /* The number of TOAs read is returned.         */
-/* Lines beginning with '#' are ignored.        */
+/* Empty lines and those beginning with '#' are */
+/* ignored.                                     */
 {
     double dtmp;
-    char line[80], *sptr = NULL;
+    char *line = NULL;
+    size_t linelen = 0;
     int ii=0, numtoa=0;
 
     /* Read the input file once to count TOAs */
-    while (1) {
-        sptr = fgets(line, 80, infile);
-        if (!feof(infile) && sptr != NULL && sptr[0] != '\n') {
-            if (line[0] != '#' && sscanf(line, "%lf", &dtmp) == 1)
-                numtoa++;
-        } else {
-            break;
-        }
+    while (getline(&line, &linelen, infile) != -1) {
+        if (line[0] != '#' && sscanf(line, "%lf", &dtmp) == 1)
+            numtoa++;
     }
 
     *toas = (double *) malloc(sizeof(double) * numtoa);
 
     /* Rewind and read the TOAs for real */
     rewind(infile);
-    while (1) {
-        sptr = fgets(line, 80, infile);
-        if (!feof(infile) && sptr != NULL && sptr[0] != '\n') {
-            if (line[0] != '#' && sscanf(line, "%lf", &(*toas)[ii]) == 1)
-                ii++;
-        } else {
-            break;
-        }
+    while (getline(&line, &linelen, infile) != -1) {
+        if (line[0] != '#' && sscanf(line, "%lf", &(*toas)[ii]) == 1)
+            ii++;
     }
+    free(line);
     return numtoa;
 }
 
