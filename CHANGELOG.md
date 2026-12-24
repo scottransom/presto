@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch` on a `.dat` file no longer whitens away accelerated signals.** The
+   running median used blocks of 6 ln(bin), about 65-90 Fourier bins, so a signal
+   drifting by a similar number of bins raised the median and was divided by its own
+   power. Tones with z = 20-200 kept only 51-68% of a power of 100. The blocks now grow
+   to 500 bins by 6 Hz, as with `rednoise -endwidth 500`, which leaves 85-97%. The price
+   is more RFI candidates, as broadened mains harmonics are no longer suppressed either.
+   Searches of `.fft` files are unchanged. New `tests/test_accelsearch_dat.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
