@@ -1,6 +1,8 @@
 #include <ctype.h>
 #include <errno.h>
+#include <pwd.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include "misc_utils.h"
 #include <erfa.h>
 #include <erfam.h>
@@ -1146,6 +1148,21 @@ long deredden_file(FILE * infile, FILE * outfile, long numbins, int startwidth,
     ctx.rpos = ctx.wpos = 0;
     return dered_engine(&ctx, dered_file_read, dered_file_write,
                         startwidth, endwidth, endfreq, T);
+}
+
+
+void get_username(char *name, size_t len)
+/* Put the login name of the effective user in 'name' (at most len    */
+/* chars, including the '\0').  A user ID with no password entry, as  */
+/* in a container run with the host's user ID, gives "UID <number>".  */
+{
+    uid_t uid = geteuid();
+    struct passwd *pwd = getpwuid(uid);
+
+    if (pwd != NULL && pwd->pw_name != NULL)
+        snprintf(name, len, "%s", pwd->pw_name);
+    else
+        snprintf(name, len, "UID %lu", (unsigned long) uid);
 }
 
 

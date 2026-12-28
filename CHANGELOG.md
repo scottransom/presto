@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **Raw-data tools no longer crash for a user ID with no password entry.**  `rfifind`,
+   `prepdata` and others put the user's login name in the `.inf` data without checking
+   that there was one, so they segfaulted in containers run with the host's user ID
+   (`docker run -u 5555:5555`).  Such a user is now recorded as `UID 5555` (issue #84).
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

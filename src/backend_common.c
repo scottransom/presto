@@ -1,5 +1,4 @@
 #include <sys/types.h>
-#include <pwd.h>
 #include <ctype.h>
 #include "backend_common.h"
 #include "misc_utils.h"
@@ -384,7 +383,6 @@ void spectra_info_to_inf(struct spectra_info *s, infodata * idata)
 {
     int ii, index = 2;
     char ctmp[100];
-    struct passwd *pwd;
 
     strcpy(idata->object, s->source);
     hours2hms(s->ra2000 / 15.0, &(idata->ra_h), &(idata->ra_m), &(idata->ra_s));
@@ -404,8 +402,7 @@ void spectra_info_to_inf(struct spectra_info *s, infodata * idata)
     idata->bary = 0;
     idata->numonoff = 0;
     strcpy(idata->band, "Radio");
-    pwd = getpwuid(geteuid());
-    strcpy(idata->analyzer, pwd->pw_name);
+    get_username(idata->analyzer, sizeof(idata->analyzer));
     strcpy(idata->observer, s->observer);
     if (s->summed_polns)
         sprintf(ctmp,
