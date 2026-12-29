@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`rfifind` sums the harmonics of periodic RFI correctly.**  `search_fft()` had the same
+   mistake as `search_bin`: for the sum of 3 or 4 harmonics it added powers at the wrong
+   frequencies, and some of them twice, so the significances in the birdie tables were
+   often too high.  The tables change, and so does the `.rfi` file.  The masks do not
+   depend on these sums.
+ * **`toas2dat` no longer reads past the end of its list of TOAs.**
  * **Raw-data tools no longer crash for a user ID with no password entry.**  `rfifind`,
    `prepdata` and others put the user's login name in the `.inf` data without checking
    that there was one, so they segfaulted in containers run with the host's user ID

@@ -59,7 +59,7 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
 {
     int ii, jj, offset, numtosearch, dynamic = 0;
     int numspread = 0, nc = 0, startnc = 10;
-    float powargr, powargi, *fullpows = NULL, *sumpows, ftmp;
+    float powargr, powargi, *fullpows = NULL, ftmp;
     double twobypi, minpow = 0.0, tmpminsig = 0.0, dr, davg, dvar;
     fftcand *cands, newcand;
     fcomplex *spread;
@@ -153,20 +153,37 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
     /* If needed, sum and search the harmonics */
 
     if (numharmsum > 1) {
-        sumpows = gen_fvect(numtosearch);
-        memcpy(sumpows, fullpows, sizeof(float) * numtosearch);
         for (ii = 2; ii <= numharmsum; ii++) {
             offset = ii / 2;
             if (dynamic)
                 minpow = power_for_sigma(sigmacutoff, ii, hibin - lobin);
             else
                 minpow = power_for_sigma(tmpminsig, ii, hibin - lobin);
-            for (jj = lobin * numbetween; jj < numtosearch; jj++) {
-                sumpows[jj] += fullpows[(jj + offset) / ii];
-                if (sumpows[jj] > minpow) {
+
+            /* The ii harmonics of a signal with its highest one at jj are  */
+            /* at (jj * kk + offset) / ii.  With jj = quot * ii + rem, that */
+            /* is quot * kk + shifts[rem * ii + kk], which needs no slow    */
+            /* integer divisions in the search loop.                        */
+            int shifts[ii * ii];
+            for (int rr = 0; rr < ii; rr++)
+                for (int kk = 0; kk < ii; kk++)
+                    shifts[rr * ii + kk] = (rr * kk + offset) / ii;
+            jj = lobin * numbetween;
+            int quot = jj / ii, rem = jj % ii;
+
+            for (; jj < numtosearch; jj++) {
+                const int *shift = shifts + rem * ii;
+                float sumpow = fullpows[jj];
+                for (int kk = 1; kk < ii; kk++)
+                    sumpow += fullpows[quot * kk + shift[kk]];
+                if (++rem == ii) {
+                    rem = 0;
+                    quot++;
+                }
+                if (sumpow > minpow) {
                     newcand.r = dr * (double) jj;
-                    newcand.p = sumpows[jj];
-                    newcand.sig = candidate_sigma(sumpows[jj], ii, hibin - lobin);
+                    newcand.p = sumpow;
+                    newcand.sig = candidate_sigma(sumpow, ii, hibin - lobin);
                     newcand.nsum = ii;
                     cands[startnc - 1] = newcand;
                     tmpminsig = percolate_fftcands(cands, startnc);
@@ -189,7 +206,6 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
                 }
             }
         }
-        vect_free(sumpows);
     }
     vect_free(fullpows);
 
