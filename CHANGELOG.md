@@ -150,6 +150,9 @@
    `-ignorechan`, `-zapchan` and `-zapints` (and the lists in `show_pfd`) silently used
    an empty list if there was a typo, such as `0-9` instead of `0:9`. New
    `tests/test_ignorechan_errors.py`.
+ * **`toas2dat -text` reads every event in the file.** It stopped at the first empty
+   line, lost the last event if the file did not end with a newline, and could count
+   lines longer than 79 characters more than once. New `tests/test_toas2dat.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
