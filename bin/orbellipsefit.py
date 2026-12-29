@@ -11,7 +11,6 @@ from presto.psr_utils import *
 from sys import argv
 from presto import parfile
 from matplotlib.patches import Ellipse
-from scipy.optimize import leastsq
 verbose = True
 cspeed = 299792458.0 # m/s
 
@@ -165,42 +164,31 @@ def parabola_funct(pars, x, y_measured, y_err):
     x, y_measured and y_err must all be same length'''
     return ((pars[2]*x**2 + pars[1]*x + pars[0]) - y_measured)/y_err
 
-def funct(pars, ps, Asq_measured, Asq_errs):
-    '''Fitting function from Eqn A1 of Freire et al. 2001.
-    pars[i] is the array of 3 parameters [a_0, a_1, a_2]
-    Asq_measured is the array of measures accelerations SQUARED
-    ps is the array of measured pulse periods.'''
-    return ((pars[2]*ps**2 + pars[1]*ps + pars[0]) - Asq_measured)/Asq_errs
-
-    
 def fitellipse(mjds, accs,accerrs,ps,P0_init,Porb_init,X_init):
     '''Fit an orbit using Eqn A1 of Freire et al. 2001, MNRAS.
     Period errors are assumed to be negligible.'''
     asq = accs**2
     asq_errs = 2*asq*(accerrs/accs)
-    apar_init = array([0.0, 0.0, 0.0])
-    # Init parameters based on initial orbit, using Eqs A2-A4.
-    A1 = 4.0*pi**2*X_init*cspeed/(Porb_init**2)
-    P1 = 2.0*pi*X_init*P0_init/Porb_init
+    # Ellipse of the initial orbit
+    A1_init = 4.0*pi**2*X_init*cspeed/(Porb_init**2)
+    P1_init = 2.0*pi*X_init*P0_init/Porb_init
 
-    apar_init[2] = -A1**2/(P1**2)
-    apar_init[1] = 2.0*P0_init*A1**2/(P1**2)
-    apar_init[0] = A1**2 - A1**2*P0_init**2/(P1**2)
-    #print "apar init = ",apar_init
-    out = leastsq(funct,apar_init,args=(ps,asq,asq_errs),full_output=1)
-    apar = out[0]
-    covar = out[1]
-    P0 = -apar[1]/(2.0*apar[2])
-    Porb = (2.0*pi*cspeed)/(P0*sqrt(-apar[2]))
-    X = Porb*sqrt(P0**2-apar[0]/apar[2])/(2.0*pi*P0)
-    A1 = 4.0*pi**2*X*cspeed/Porb**2
-    P1 = 2.0*pi*X*P0/Porb
-    
+    # The periods differ by only ~1e-4 of their value, so a fit of a parabola
+    # in ps itself loses most of its precision.  Use x = (ps-P0_init)/P1_init,
+    # where the initial ellipse is asq = A1_init**2 * (1 - x**2).
+    a2, a1, a0 = np.polyfit((ps-P0_init)/P1_init, asq/A1_init**2, 2,
+                            w=A1_init**2/np.fabs(asq_errs))
+    P0 = P0_init - P1_init*a1/(2.0*a2)
+    A1 = A1_init*sqrt(a0 - a1**2/(4.0*a2))
+    P1 = P1_init*(A1/A1_init)/sqrt(-a2)
+    Porb = 2.0*pi*cspeed*P1/(P0*A1)
+    X = P1**2*cspeed/(P0**2*A1)
+
     figure(7)
     errorbar(ps,asq,np.fabs(asq_errs),fmt='o')
     xs = linspace(ps.min(),ps.max(),100)
-    plot(xs,apar_init[2]*xs**2 + apar_init[1]*xs + apar_init[0],'b--')
-    plot(xs,apar[2]*xs**2 + apar[1]*xs + apar[0],'r--')
+    plot(xs,A1_init**2*(1.0-((xs-P0_init)/P1_init)**2),'b--')
+    plot(xs,A1**2*(1.0-((xs-P0)/P1)**2),'r--')
     title('Eqn A1 fit')
     ylabel('Acc Squared')
     xlabel('Period')

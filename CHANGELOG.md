@@ -1,4 +1,8 @@
 ## Development (unreleased, since v6.4.0):
+ * **`orbellipsefit.py` fits the ellipse accurately.**  It fitted a parabola directly in
+   the pulse period, which differs by only ~1e-4 between observations, and lost most of
+   its precision: the orbit was a few percent off even for perfect data, and depended on
+   the platform.  It now fits scaled periods.
  * **`rfifind` sums the harmonics of periodic RFI correctly.**  `search_fft()` had the same
    mistake as `search_bin`: for the sum of 3 or 4 harmonics it added powers at the wrong
    frequencies, and some of them twice, so the significances in the birdie tables were
