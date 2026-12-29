@@ -125,6 +125,10 @@
  * **The docstring of `psr_utils.gal_z_accel()` now gives the sign it returns.** The
    value is positive towards the Galactic plane, so it must be subtracted from
    `galactic_accel()`, not added. The returned value does not change.
+ * **`stacksearch.py` works with thresholds above 8.29 sigma.**  The tail probability
+   was computed as 1 - (a number that rounds to 1), so the threshold power was infinite
+   and nothing was found, without a warning.  `psr_utils.powersum_at_sigma()` is now
+   finite and accurate for strong signals.  New `tests/test_stacksearch.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
