@@ -401,6 +401,8 @@ int read_filterbank_header(sigprocfb * fb, FILE * inputfile)
     else
         fb->N = (chkfilelen(inputfile, 1) - fb->headerlen) / \
             (fb->nchans * (fb->nbits / 8));
+    if (fb->nifs > 1)
+        fb->N /= fb->nifs;
     return totalbytes;
 }
 
@@ -409,6 +411,7 @@ int read_filterbank_header(sigprocfb * fb, FILE * inputfile)
 void read_filterbank_files(struct spectra_info *s)
 {
     sigprocfb fb;
+    double fch1, foff;
     int ii;
 
     // s->num_files and s->filenames are assumed to be set
@@ -443,6 +446,8 @@ void read_filterbank_files(struct spectra_info *s)
     } else {
         s->num_polns = fb.nifs;
         strncpy(s->poln_order, fb.ifstream, 8);
+        // Two IFs are summed unless the user chose one of them
+        s->summed_polns = (s->num_polns == 2 && s->use_poln == 0);
     }
     // Position info
     {
@@ -492,7 +497,7 @@ void read_filterbank_files(struct spectra_info *s)
     s->min_spect_per_read = 1;  // Can read a single spectra at a time
     // allocate the raw data buffers
     cdatabuffer = gen_bvect(s->bytes_per_subint);
-    fdatabuffer = gen_fvect(s->spectra_per_subint * s->num_channels);
+    fdatabuffer = gen_fvect(s->samples_per_subint);
     s->padvals = gen_fvect(s->num_channels);
     for (ii = 0; ii < s->num_channels; ii++)
         s->padvals[ii] = 0.0;
@@ -500,11 +505,20 @@ void read_filterbank_files(struct spectra_info *s)
     s->time_per_subint = s->spectra_per_subint * s->dt;
     s->T = s->N * s->dt;
     s->df = fabs(fb.foff);
-    if (fb.foff < 0.0 && s->apply_flipband == -1)
-        s->apply_flipband = 0;  // we do this automatically
+    if (s->apply_flipband == -1)        // we do this automatically
+        s->apply_flipband = (fb.foff < 0.0) ? 0 : 1;
     s->BW = s->num_channels * s->df;
-    s->lo_freq = fb.fch1 - (s->num_channels - 1) * s->df;
-    s->hi_freq = fb.fch1;
+    // fch1 is the first channel in the file:  the highest frequency if
+    // foff < 0, and the lowest one if foff > 0
+    fch1 = fb.fch1;
+    foff = fb.foff;
+    if (foff > 0.0) {
+        s->lo_freq = fch1;
+        s->hi_freq = fch1 + (s->num_channels - 1) * s->df;
+    } else {
+        s->lo_freq = fch1 - (s->num_channels - 1) * s->df;
+        s->hi_freq = fch1;
+    }
     s->fctr = s->lo_freq - 0.5 * s->df + 0.5 * s->BW;
     s->azimuth = fb.az_start;
     s->zenith_ang = fb.za_start;
@@ -537,6 +551,13 @@ void read_filterbank_files(struct spectra_info *s)
                     fb.nchans, ii + 1, s->num_channels);
             exit(1);
         }
+        if (s->num_polns != (fb.sumifs ? 1 : fb.nifs)) {
+            fprintf(stderr,
+                    "Error:  num IFs %d in file #%d does not match "
+                    "original num IFs %d!!\n",
+                    fb.nifs, ii + 1, s->num_polns);
+            exit(1);
+        }
         if (s->bits_per_sample != fb.nbits) {
             fprintf(stderr,
                     "Error:  bits per sample %d in file #%d does not match original bits per sample %d!!\n",
@@ -555,10 +576,18 @@ void read_filterbank_files(struct spectra_info *s)
                     fabs(fb.foff), ii + 1, s->df);
             exit(1);
         }
-        if (s->hi_freq != fb.fch1) {
+        if ((fb.foff > 0.0) != (foff > 0.0)) {
             fprintf(stderr,
-                    "Error:  high chan freq %f in file #%d does not match original high chan freq %f!!\n",
-                    fb.fch1, ii + 1, s->hi_freq);
+                    "Error:  channel order (foff = %f) in file #%d does not match "
+                    "original channel order (foff = %f)!!\n",
+                    fb.foff, ii + 1, foff);
+            exit(1);
+        }
+        if (fb.fch1 != fch1) {
+            fprintf(stderr,
+                    "Error:  first chan freq %f in file #%d does not match "
+                    "original first chan freq %f!!\n",
+                    fb.fch1, ii + 1, fch1);
             exit(1);
         }
         s->start_MJD[ii] = fb.tstart;
@@ -613,12 +642,42 @@ long long offset_to_filterbank_spectra(long long specnum, struct spectra_info *s
 }
 
 
+static void select_filterbank_ifs(float *outdata, float *indata,
+                                  int numspect, struct spectra_info *s)
+// Each time sample in indata has s->num_polns IFs with s->num_channels
+// channels each.  Copy the IF chosen by the user or, if none was
+// chosen, sum the two of them.
+{
+    int ii, jj;
+    const int numchan = s->num_channels;
+    const int ifnum = (s->use_poln > 0) ? s->use_poln - 1 : 0;
+
+    // The header does not say what the IFs are (e.g. AABBCRCI or IQUV)
+    if (s->num_polns > 2 && s->use_poln == 0) {
+        fprintf(stderr,
+                "\nError:  '%s' has %d IFs.  Please choose one with -if.\n",
+                s->filenames[0], s->num_polns);
+        exit(1);
+    }
+    for (ii = 0; ii < numspect; ii++) {
+        float *outptr = outdata + (long long) ii * numchan;
+        const float *inptr = indata + (long long) ii * s->samples_per_spectra;
+
+        memcpy(outptr, inptr + ifnum * numchan, numchan * sizeof(float));
+        if (s->use_poln == 0)
+            for (jj = 0; jj < numchan; jj++)
+                outptr[jj] += inptr[numchan + jj];
+    }
+}
+
+
 int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
 // This routine reads a single block (i.e subint) from the input files
 // which contain raw data in SIGPROC filterbank format.  If padding is
 // returned as 1, then padding was added and statistics should not be
 // calculated.  Return 1 on success.
 {
+    static int partpadded = 0;  // Is there padding in a partly filled block?
     int numread, numtopad = 0, numtoread;
     float *fdataptr = fdata;
 
@@ -637,10 +696,17 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
     if (s->flip_bytes) {        // byte-swap if necessary
         /* Need to add this later */
     }
-    convert_filterbank_block(fdataptr, cdatabuffer, numread, s);
+    if (s->num_polns > 1) {
+        convert_filterbank_block(fdatabuffer, cdatabuffer,
+                                 numread * s->num_polns, s);
+        select_filterbank_ifs(fdataptr, fdatabuffer, numread, s);
+    } else {
+        convert_filterbank_block(fdataptr, cdatabuffer, numread, s);
+    }
 
     if (numread == numtoread) { // Got all we needed
-        *padding = 0;
+        *padding = partpadded;
+        partpadded = 0;
         numbuffered = 0;
         currentblock++;
         goto return_block;
@@ -660,6 +726,7 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
                     add_padding(fdataptr, s->padvals, s->num_channels, numtopad);
                     numpadded += numtopad;
                     numbuffered = 0;
+                    partpadded = 0;
                     currentblock++;
                     // If done with padding reset padding variables
                     if (numpadded == s->num_pad[currentfile]) {
@@ -670,6 +737,7 @@ int get_filterbank_rawblock(float *fdata, struct spectra_info *s, int *padding)
                 } else {        // Need < 1 block (or remaining block) of padding
                     add_padding(fdataptr, s->padvals, s->num_channels, numtopad);
                     numbuffered += numtopad;
+                    partpadded = 1;
                     // Done with padding, so reset padding variables
                     numpadded = 0;
                     currentfile++;

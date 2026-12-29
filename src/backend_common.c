@@ -518,16 +518,17 @@ int read_psrdata(float *fdata, int numspect, struct spectra_info *s,
 // padding is returned as 1, then padding was added and statistics
 // should not be calculated.  maskchans is an array of length numchans
 // contains a list of the number of channels that were masked.  The #
-// of channels masked is returned in nummasked.  obsmask is the mask
+// of channels masked is returned in nummasked (if numspect is more than
+// one subint, both are for the last one).  obsmask is the mask
 // structure to use for masking.
 {
     int numread = 0;
     double starttime = 0.0;
-    long long ii, jj, templen, loffset, startspec = 0;
+    long long ii, jj, kk, templen, loffset, startspec = 0;
     static float *tmpswap, *rawdata1, *rawdata2;
     static float *currentdata, *lastdata;
     static int firsttime = 1, numsubints = 1, allocd = 0, mask = 0;
-    static double duration = 0.0;
+    static int numparts = 1, partlen = 0;
 
     *nummasked = 0;
     if (firsttime) {
@@ -551,7 +552,10 @@ int read_psrdata(float *fdata, int numspect, struct spectra_info *s,
         rawdata1 = gen_fvect(templen);
         rawdata2 = gen_fvect(templen);
         allocd = 1;
-        duration = numsubints * s->time_per_subint;
+        // The mask can change from one subint to the next, so apply it to
+        // each of them separately, just as prep_subbands() does
+        numparts = mask ? numsubints : 1;
+        partlen = numspect / numparts;
         currentdata = rawdata1;
         lastdata = rawdata2;
     }
@@ -560,31 +564,38 @@ int read_psrdata(float *fdata, int numspect, struct spectra_info *s,
     if (allocd) {
         while (1) {
             startspec = currentspectra;
-            starttime = currentspectra * s->dt;
             numread = read_rawblocks(currentdata, numsubints, s, padding);
-            if (mask)
-                *nummasked = check_mask(starttime, duration, obsmask, maskchans);
             currentspectra += numread * s->spectra_per_subint;
 
-            /* Clip nasty RFI if requested and we're not masking all the channels */
-            if ((s->clip_sigma > 0.0) && !(mask && (*nummasked == -1)))
-                clip_times(currentdata, numspect, s->num_channels, s->clip_sigma,
-                           s->padvals);
+            for (kk = 0; kk < numparts; kk++) {
+                float *partdata = currentdata + kk * partlen * s->num_channels;
 
-            if (mask) {
-                if (*nummasked == -1) { /* If all channels are masked */
-                    for (ii = 0; ii < numspect; ii++) {
-                        loffset = ii * s->num_channels;
-                        memcpy(currentdata + loffset,
-                               s->padvals, s->num_channels * sizeof(float));
-                    }
-                } else if (*nummasked > 0) {    /* Only some of the channels are masked */
-                    int channum;
-                    for (ii = 0; ii < numspect; ii++) {
-                        loffset = ii * s->num_channels;
-                        for (jj = 0; jj < *nummasked; jj++) {
-                            channum = maskchans[jj];
-                            currentdata[loffset + channum] = s->padvals[channum];
+                if (mask) {
+                    starttime = (startspec + kk * partlen) * s->dt;
+                    *nummasked = check_mask(starttime, s->time_per_subint,
+                                            obsmask, maskchans);
+                }
+
+                /* Clip nasty RFI if requested, unless all channels are masked */
+                if ((s->clip_sigma > 0.0) && !(mask && (*nummasked == -1)))
+                    clip_times(partdata, partlen, s->num_channels, s->clip_sigma,
+                               s->padvals);
+
+                if (mask) {
+                    if (*nummasked == -1) {     /* If all channels are masked */
+                        for (ii = 0; ii < partlen; ii++) {
+                            loffset = ii * s->num_channels;
+                            memcpy(partdata + loffset,
+                                   s->padvals, s->num_channels * sizeof(float));
+                        }
+                    } else if (*nummasked > 0) {        /* Only some are masked */
+                        int channum;
+                        for (ii = 0; ii < partlen; ii++) {
+                            loffset = ii * s->num_channels;
+                            for (jj = 0; jj < *nummasked; jj++) {
+                                channum = maskchans[jj];
+                                partdata[loffset + channum] = s->padvals[channum];
+                            }
                         }
                     }
                 }
@@ -603,6 +614,13 @@ int read_psrdata(float *fdata, int numspect, struct spectra_info *s,
 
             if (s->flatten)     // Bandpass flattening (and zero-DM) if requested
                 flatten_apply(currentdata, numspect, startspec, s);
+
+            // The output is made of the last and the current data
+            static int lastpadded = 0;
+            const int newpadded = *padding;
+            if (lastpadded)
+                *padding = 1;
+            lastpadded = newpadded;
 
             if (!firsttime)
                 float_dedisp(currentdata, lastdata, numspect, s->num_channels,
@@ -783,6 +801,7 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
 {
     static int firsttime = 1;
     static float *frawdata;
+    int firstpad = 0;
 
     if (firsttime) {
         // Check to make sure there isn't more dispersion across a
@@ -794,7 +813,7 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
         }
         // Needs to be twice as large for buffering if adding observations together
         frawdata = gen_fvect(2 * s->num_channels * s->spectra_per_subint);
-        if (!s->get_rawblock(frawdata, s, padding)) {
+        if (!s->get_rawblock(frawdata, s, &firstpad)) {
             perror("Error: problem reading the raw data file in read_subbands()");
             exit(-1);
         }
@@ -811,6 +830,8 @@ int read_subbands(float *fdata, int *delays, int numsubbands,
     if (!s->get_rawblock(frawdata, s, padding)) {
         return 0;
     }
+    if (firstpad)
+        *padding = 1;
     if (prep_subbands(fdata, frawdata, delays, numsubbands, s, transpose,
                       maskchans, nummasked, obsmask) == s->spectra_per_subint) {
         currentspectra += s->spectra_per_subint;

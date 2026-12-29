@@ -79,6 +79,11 @@ class dedisp_method(object):
                         and self.numprepsub * self.DMs_per_prepsub > self.numDMs
                     ):
                         self.DMs_per_prepsub -= 1
+                    # The calls must be spaced by the DMs that each one covers
+                    self.dsubDM = self.DMs_per_prepsub * dDM
+                    self.sub_smearing = subband_smear(
+                        self.dsubDM, numsub, self.obs.BW, self.obs.f_ctr
+                    )
                 self.numDMs = self.numprepsub * self.DMs_per_prepsub
         else:
             self.numDMs = numDMs
@@ -818,7 +823,8 @@ from '%s'
         dDMs = [m.dDM for m in methods]
         dsubDMs = [m.dsubDM for m in methods]
         startDMs = [m.loDM for m in methods]
-        downsamps = [m.downsamp for m in methods]
+        # NumPy 2 would write these as np.int64(1)
+        downsamps = [int(m.downsamp) for m in methods]
         dmspercalls = [m.DMs_per_prepsub for m in methods]
         subcalls = [m.numprepsub for m in methods]
         basename, ext = os.path.splitext(args[0])

@@ -3,6 +3,105 @@
    `prepdata` and others put the user's login name in the `.inf` data without checking
    that there was one, so they segfaulted in containers run with the host's user ID
    (`docker run -u 5555:5555`).  Such a user is now recorded as `UID 5555` (issue #84).
+ * **`accelsearch` searches all of the range up to `-fhi` or `-rhi`** (issue #235).  It
+   stopped at the last whole block (thousands of Fourier bins with large `-zmax`), so
+   the top of the range was skipped, or all of it if it was narrower than a block,
+   without a warning.  Searches up to the end of the spectrum do not change.  New
+   `tests/test_accelsearch_range.py`.
+ * **`prepfold` no longer reads past the end of its table of orbital delays.**  For
+   binaries folded without polycos, the table could stop just before the last samples
+   of the data, so up to the last 0.25 s used whatever was in memory after it.
+ * **`rfifind` masks now cover the last block of every interval.** When no channel was
+   zapped for the whole observation, `check_mask()` used the empty list of zapped
+   channels instead of the interval's own channels in any block that touched the next
+   interval. That includes every block ending exactly on the boundary, so with one block
+   per interval most masked channels were not masked at all. New `tests/test_mask.py`.
+ * **Barycentering works when the line-of-sight velocity changes sign during the
+   observation.** `prepdata`, `prepsubband` and `mpiprepsubband` chose between adding
+   and removing bins by the sign of the total shift, not of its change, so the shift was
+   not undone when it shrank again (2.2 ms of drift in a 4 h example). The list of bins
+   was also sized from the final shift only, and `prepsubband` could write past its end
+   and crash. New `tests/test_bary_turnaround.py`.
+ * **`prepdata -mask` now uses every `rfifind` interval when the dispersion delay is
+   long.** With a delay longer than one block it reads several blocks at once, and it
+   only used the mask of the first and the last interval in them, so RFI in between was
+   left in the time series. The mask is now applied block by block, as in `prepsubband`.
+   New `tests/test_mask_long_delay.py`.
+ * **`psrfits2fil.py` writes `nifs = 1` for total-intensity output.** It wrote the
+   number of polarizations of the PSRFITS file, although the data are already summed, so
+   PRESTO read only part of the converted file (19 of 80 pulses for 4 polarizations).
+   New `tests/test_psrfits2fil.py`.
+ * **SIGPROC files with `foff > 0` get the right channel frequencies.** `fch1` was
+   always taken as the highest frequency, so the band was too low by almost its full
+   width, and the data were dedispersed with wrong delays. Files with different channel
+   orders can no longer be combined. New `tests/test_sigproc_foff.py`.
+ * **SIGPROC files with more than one IF are read correctly.** The IFs were read as
+   consecutive time samples, part of the data was skipped, and `-if` did nothing. Two
+   IFs are now summed, or `-if` chooses one. With more than two IFs `-if` is required.
+   New `tests/test_sigproc_ifs.py`.
+ * **`psrfits2fil.py` writes the right start time for the later files of an
+   observation.** It ignored `NSUBOFFS`, so each file got the start time of the first
+   one. New `tests/test_psrfits2fil_tstart.py`.
+ * **`prepfold` removes binary orbits with the delay at the emission time.**  The Roemer
+   delay was evaluated at the arrival time of each sample or event, whereas in the BT
+   and DD models it depends on the emission time.  So a fold with the correct orbit
+   still had a drift along the orbit, e.g. 0.7 turns in 3 hours for J1807-2500B.  This
+   affected folds where `prepfold` handles the orbit itself (`-par` with barycentered
+   data, `-psr`, and `-bin`), but not those with polycos.  New
+   `tests/test_prepfold_orbit.py`.
+ * **The orbital phase from a par file with PBDOT is now right.**  The time since T0 was
+   divided by the orbital period at the current epoch, as if all orbits since T0 had
+   taken that long.  The error was as large as without PBDOT, with the opposite sign: 20
+   s for B1913+16 after 21 years.  This affects `prepfold` folds that do not use polycos
+   and `psrepoch()` in Python.  New `tests/test_readpar_pbdot.py`.
+ * **Par files with the orbital frequency FB0 instead of PB are now read correctly.**
+   The C code ignored FB0 without a warning, so `prepfold` folded the pulsar as if it
+   were isolated (when not using polycos).  FB1 and FB2 are still not used, but there is
+   now a warning.  New `tests/test_readpar_fb0.py`.
+ * **PBDOT, XDOT, and EDOT in par files can be given without the factor of 10^-12.**
+   They were always multiplied by 10^-12, so that `PBDOT -2.4E-12` was in effect 0.  As
+   in tempo2 and PINT, only values above 10^-7 are now scaled.  New
+   `tests/test_readpar_units.py`.
+ * **`get_TOAs.py` gives the right TOAs if FFTFIT cannot be used.**  If the number of
+   bins is not a power of two (or FFTFIT fails), the script uses a time-domain
+   correlation.  Its phase had the wrong sign: a pulse at phase 0.2 gave a TOA at phase
+   0.8.  With `-t` and without `-r` it also ignored that the template should be rotated.
+   New `tests/test_get_toas_corr.py`.
+ * **`DDplan.py -p N -w` no longer leaves gaps in DM.** Rounding the number of
+   `prepsubband` calls up to a multiple of `N` reduces the number of DMs per call, but
+   the calls kept their old spacing. For DM 0-500 at 1.4 GHz with `-p 8`, `16` and `40`,
+   14%, 24% and 40% of the range was not searched. New `tests/test_ddplan.py`.
+ * **The script written by `DDplan.py -w` runs again with NumPy 2.** It contained
+   `np.int64(...)` without importing numpy. New `tests/test_ddplan_write.py`.
+ * **`simple_zapbirds.py` zaps each observation at its own frequencies.** When several
+   observations of equal length were given at once, the barycentric frequencies of the
+   first one were used for all of them. New `tests/test_simple_zapbirds.py`.
+ * **`simple_zapbirds.py` converts birdie frequencies to the frame of the data
+   correctly.** In barycentered data, lines of the `.birds` file without the `bary`
+   column were not converted, although an explicit `0` was. In topocentric data,
+   barycentric frequencies were multiplied by (1 + v/c) instead of divided. New
+   `tests/test_zapbirds_bary.py`.
+ * **`simple_zapbirds.py` accepts observations whose names start in the same way.**
+   Files like `obs_DM10.00.fft` and `obs2_DM10.00.fft` given together stopped it with an
+   `AssertionError`. New `tests/test_zapbirds_names.py`.
+ * **`prepdata -downsamp` no longer pads over good data when there is a gap between
+   files.** The on/off bins were not divided by the downsampling factor, as
+   `prepsubband` does, so the padding was written in the wrong place and the `.inf` file
+   listed wrong on/off bins. New `tests/test_downsamp_gap.py`.
+ * **`-offset` and `-start` work with a gap between files.** `prepdata`, `prepsubband`
+   and `mpiprepsubband` changed the start time but not the on/off bins, so the padding
+   was written too late in the time series, over good data, and the `.inf` file listed
+   wrong on/off bins. New `offset_inf_onoff()` and `tests/test_offset_gap.py`.
+ * **`-numout` gives the requested length if it ends in a gap between files.**
+   `prepdata`, `prepsubband` and `mpiprepsubband` kept the on/off bins of the later
+   files, so with more than two files the `.dat` file was padded far past the length in
+   the `.inf` file. New `tests/test_numout_gap.py`.
+ * **`prepsubband` also uses the data after a gap for the average that fills it.**  The
+   statistics stopped for good at the first block with padding, so data starting in or
+   just before a gap were padded with zeros.  `mpiprepsubband` did the same.  `prepdata`
+   no longer averages the last block of the padding, and blocks of filterbank data that
+   begin with the end of a gap are now marked as padded.  New
+   `tests/test_prepsubband_gap_stats.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

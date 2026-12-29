@@ -27,7 +27,7 @@ static int read_floats(FILE * file, float *data, int numpts, int numchan);
 static int read_shorts(FILE * file, float *data, int numpts, int numchan);
 static int downsample(float outdata[], int numread, int downsampfact);
 static void update_infodata(infodata * idata, long datawrote, long padwrote,
-                            long *barybins, int numbarybins);
+                            long *barybins, int numbarybins, int downsamp);
 
 /* The main program */
 
@@ -192,6 +192,7 @@ int main(int argc, char *argv[])
                 cmd->offset = (long) (cmd->start *
                                       idata.N / worklen) * worklen;
             add_to_inf_epoch(&idata, cmd->offset * idata.dt);
+            offset_inf_onoff(&idata, cmd->offset);
             offset_to_spectra(cmd->offset, &s);
             printf("Offsetting into the input files by %ld spectra (%.6g sec)\n",
                    cmd->offset, cmd->offset * idata.dt);
@@ -278,6 +279,7 @@ int main(int argc, char *argv[])
                 cmd->offset = (long) (cmd->start *
                                       idata.N / worklen) * worklen;
             add_to_inf_epoch(&idata, cmd->offset * idata.dt);
+            offset_inf_onoff(&idata, cmd->offset);
             printf("Offsetting into the input files by %ld samples (%.6g sec)\n",
                    cmd->offset, cmd->offset * idata.dt);
             if (useshorts) {
@@ -491,33 +493,30 @@ int main(int argc, char *argv[])
         {                       /* Find the points where we need to add or remove bins */
 
             long oldbin = 0, currentbin;
-            double lobin, hibin, calcpt;
+            int step;
+            double calcpt;
 
-            numdiffbins = labs(NEAREST_LONG(btoa[numbarypts - 1])) + 1;
+            /* Count every step, as the shift can grow and then shrink again */
+            /* if the line-of-sight velocity changes sign                    */
+            numdiffbins = 1;
+            for (ii = 1; ii < numbarypts; ii++)
+                numdiffbins +=
+                    labs(NEAREST_LONG(btoa[ii]) - NEAREST_LONG(btoa[ii - 1]));
             diffbins = gen_lvect(numdiffbins);
             diffbinptr = diffbins;
             for (ii = 1; ii < numbarypts; ii++) {
                 currentbin = NEAREST_LONG(btoa[ii]);
-                if (currentbin != oldbin) {
-                    if (currentbin > 0) {
-                        calcpt = oldbin + 0.5;
-                        lobin = (ii - 1) * TDT / dsdt;
-                        hibin = ii * TDT / dsdt;
-                    } else {
-                        calcpt = oldbin - 0.5;
-                        lobin = -((ii - 1) * TDT / dsdt);
-                        hibin = -(ii * TDT / dsdt);
-                    }
-                    while (fabs(calcpt) < fabs(btoa[ii])) {
-                        /* Negative bin number means remove that bin */
-                        /* Positive bin number means add a bin there */
-                        *diffbinptr = NEAREST_LONG(LININTERP(calcpt, btoa[ii - 1],
-                                                             btoa[ii], lobin,
-                                                             hibin));
-                        diffbinptr++;
-                        calcpt = (currentbin > 0) ? calcpt + 1.0 : calcpt - 1.0;
-                    }
-                    oldbin = currentbin;
+                step = (currentbin > oldbin) ? 1 : -1;
+                while (oldbin != currentbin) {
+                    calcpt = oldbin + 0.5 * step;
+                    /* Negative bin number means remove that bin */
+                    /* Positive bin number means add a bin there */
+                    *diffbinptr = step *
+                        NEAREST_LONG(LININTERP(calcpt, btoa[ii - 1], btoa[ii],
+                                               (ii - 1) * TDT / dsdt,
+                                               ii * TDT / dsdt));
+                    diffbinptr++;
+                    oldbin += step;
                 }
             }
             *diffbinptr = cmd->numout;  /* Used as a marker */
@@ -672,7 +671,8 @@ int main(int argc, char *argv[])
     }
     if (cmd->downsamp > 1)
         idata.dt = dsdt;
-    update_infodata(&idata, totwrote, padtowrite, diffbins, numdiffbins);
+    update_infodata(&idata, totwrote, padtowrite, diffbins, numdiffbins,
+                    cmd->downsamp);
     writeinf(&idata);
 
     /* Set the padded points equal to the average data point */
@@ -687,6 +687,8 @@ int main(int argc, char *argv[])
         for (ii = 0; ii < idata.numonoff; ii++) {
             index = 2 * ii;
             startpad = idata.onoff[index + 1];
+            if (startpad == 0)  /* The data start in a gap */
+                startpad = -1;
             if (ii == idata.numonoff - 1)
                 endpad = idata.N - 1;
             else
@@ -845,7 +847,7 @@ static int downsample(float outdata[], int numread, int downsampfact)
 
 
 static void update_infodata(infodata * idata, long datawrote, long padwrote,
-                            long *barybins, int numbarybins)
+                            long *barybins, int numbarybins, int downsamp)
 /* Update our infodata for barycentering and padding */
 {
     int ii, jj, index;
@@ -860,6 +862,12 @@ static void update_infodata(infodata * idata, long datawrote, long padwrote,
             idata->onoff[3] = idata->N - 1;
         }
         return;
+    } else {
+        /* The onoff bins from the raw data count samples before downsampling */
+        for (ii = 0; ii < idata->numonoff; ii++) {
+            idata->onoff[ii * 2] /= downsamp;
+            idata->onoff[ii * 2 + 1] /= downsamp;
+        }
     }
 
     /* Determine the barycentric onoff bins (approximate) */
@@ -899,6 +907,7 @@ static void update_infodata(infodata * idata, long datawrote, long padwrote,
         if (idata->onoff[index - 1] > idata->N - 1) {
             idata->onoff[index - 1] = idata->N - 1;
             idata->onoff[index] = idata->N - 1;
+            idata->numonoff = ii;
             break;
         }
         if (idata->onoff[index] > datawrote - 1) {

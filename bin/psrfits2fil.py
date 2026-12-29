@@ -37,9 +37,8 @@ def translate_header(psrfits_file):
     fil_header["za_start"] = subint_data[0]['TEL_ZEN']
     fil_header["src_raj"] = float(fits_hdr['RA'].replace(':',''))
     fil_header["src_dej"] = float(fits_hdr['DEC'].replace(':',''))
-    fil_header["tstart"] = fits_hdr['STT_IMJD'] + \
-                           fits_hdr['STT_SMJD']/86400.0 + \
-                           fits_hdr['STT_OFFS']/86400.0
+    # This includes the offset of the first subint (NSUBOFFS) from STT_*
+    fil_header["tstart"] = psrfits_file.specinfo.start_MJD[0]
     fil_header["tsamp"] = subint_hdr['TBIN']
     fil_header["nbits"] = None # set by user. Input should always be 4-bit.
 
@@ -50,7 +49,11 @@ def translate_header(psrfits_file):
                          np.abs(subint_hdr['CHAN_BW'])/2.0
     fil_header["foff"] = -1.0*np.abs(subint_hdr['CHAN_BW'])
     fil_header["nchans"] = subint_hdr['NCHAN']
-    fil_header["nifs"] = subint_hdr['NPOL']
+    # read_subint() returns total intensity (i.e. one IF) for these orders
+    if psrfits_file.poln_order in ("AABB", "AABBCRCI", "IQUV"):
+        fil_header["nifs"] = 1
+    else:
+        fil_header["nifs"] = subint_hdr['NPOL']
 
     return fil_header
 

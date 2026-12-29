@@ -18,6 +18,8 @@
   T0       Epoch of periastron passage of 1st orbit (MJD)
   TASC     Epoch of ascending node passage (MJD)
   PB       Period of 1st orbit (days)
+  FB0      Alternative for PB: orbital frequency (Hz)
+  FB       Alternative for FB0
   OM       Longitude of periastron passage, 2st orbit (deg)
   EPS1     First Laplace parameter [eccentricity times sin(omega)]
   EPS2     Second Laplace parameter [eccentricity times cos(omega)]
@@ -27,11 +29,13 @@
   PBDOT    Rate of change of orbital period (10^-12) 
   XDOT     Rate of change of projected semi-major axis (-12)
   EDOT     Rate of change of eccentricity (-12)
+           (PBDOT, XDOT, and EDOT below 10^-7 are taken as they are)
 
   The following are _not_ currently implemented:
   F3, F4, F5,...  Higher order frequency derivative terms
   OM2DOT   Second time derivative of angle of periastron (rad/s^2)
   X2DOT    Second time derivative of projected semi-major axis (1/s)
+  FB1, FB2,...  Orbital frequency derivative terms
 */
 
 /* Test routine
@@ -61,6 +65,16 @@ char *fortran_double_convert(char *str)
     }
     return str;
 }
+
+static double scaled_dot(char *value)
+/* Read PBDOT, XDOT, or EDOT.  They are in units of 10^-12, or without */
+/* a unit.  As in tempo2 and PINT, only values above 10^-7 are scaled. */
+{
+    double dot = strtod(fortran_double_convert(value), NULL);
+
+    return (fabs(dot) > 1.0E-7) ? dot * 1.0E-12 : dot;
+}
+
 
 int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
 /* Converts info from a "par" file to the "current" epoch.  */
@@ -163,10 +177,15 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     strtod(fortran_double_convert(value), &value) * SECPERDAY;
                 if (DEBUGOUT)
                     printf("  P_orb  = %.15g\n", psr->orb.p);
+            } else if (strncmp("FB0", keyword, 80) == 0 ||
+                       strncmp("FB", keyword, 80) == 0) {
+                value = strtok(NULL, " \t\n");
+                psr->orb.p = 1.0 / strtod(fortran_double_convert(value), &value);
+                if (DEBUGOUT)
+                    printf("  P_orb  = %.15g\n", psr->orb.p);
             } else if (strncmp("PBDOT", keyword, 80) == 0) {
                 value = strtok(NULL, " \t\n");
-                psr->orb.pd =
-                    strtod(fortran_double_convert(value), &value) * 1.0E-12;
+                psr->orb.pd = scaled_dot(value);
                 if (DEBUGOUT)
                     printf("  P_orb-dot  = %.15g\n", psr->orb.pd);
             } else if (strncmp("OM", keyword, 80) == 0) {
@@ -187,7 +206,7 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     printf("  x_orb  = %.15g\n", psr->orb.x);
             } else if (strncmp("XDOT", keyword, 80) == 0) {
                 value = strtok(NULL, " \t\n");
-                xd = strtod(fortran_double_convert(value), &value) * 1.0E-12;
+                xd = scaled_dot(value);
                 if (DEBUGOUT)
                     printf("  x_orb-dot  = %.15g\n", xd);
             } else if (strncmp("E", keyword, 80) == 0 ||
@@ -198,7 +217,7 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     printf("  e_orb  = %.15g\n", psr->orb.e);
             } else if (strncmp("EDOT", keyword, 80) == 0) {
                 value = strtok(NULL, " \t\n");
-                ed = strtod(fortran_double_convert(value), &value) * 1.0E-12;
+                ed = scaled_dot(value);
                 if (DEBUGOUT)
                     printf("  e_orb-dot  = %.15g\n", ed);
             } else if (strncmp("T0", keyword, 80) == 0 ||
@@ -231,6 +250,8 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     printf("  EPS2DOT  = %.15g\n", eps2d);
             } else if (strncmp("OM2DOT", keyword, 80) == 0 ||
                        strncmp("X2DOT", keyword, 80) == 0 ||
+                       strncmp("FB1", keyword, 80) == 0 ||
+                       strncmp("FB2", keyword, 80) == 0 ||
                        strncmp("F3", keyword, 80) == 0 ||
                        strncmp("F4", keyword, 80) == 0 ||
                        strncmp("F5", keyword, 80) == 0) {
@@ -245,6 +266,9 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
     psr->pd = -psr->fd * psr->p * psr->p;
     psr->pdd = (2.0 * (fd * fd) / f - psr->fdd) / (f * f);
     if (binary) {
+        const double pb0 = psr->orb.p;  /* The orbital period at T0 */
+        double dt;
+
         psr->orb.p += psr->orb.pd * orbdifft;
         psr->orb.w += psr->orb.wd * orbdifft;
         psr->orb.x += xd * orbdifft;
@@ -262,7 +286,11 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
         /* psr->orb.t is in seconds, _not_ MJD.  It represents the */
         /* time in sec _since_ the last periastron passage, _not_  */
         /* when the next periastron will occur....                 */
-        psr->orb.t = fmod((epoch - psr->orb.t) * SECPERDAY, psr->orb.p);
+        /* With PBDOT, the number of orbits since T0 is (as in TEMPO)    */
+        /* dt / PB - 0.5 * PBDOT * (dt / PB)^2, with PB the value at T0. */
+        dt = (epoch - psr->orb.t) * SECPERDAY;
+        dt -= 0.5 * psr->orb.pd * dt * dt / pb0;
+        psr->orb.t = fmod(dt, pb0) * (psr->orb.p / pb0);
         if (psr->orb.t < 0.0)
             psr->orb.t += psr->orb.p;
         psr->orb.w = fmod(psr->orb.w, 360.0);

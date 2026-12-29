@@ -42,6 +42,12 @@ def mod_get_baryv(ra, dec, mjd, T, obs="PK", bary=True):
         return vel.mean()
 
 
+def get_basename(infilenm):
+    """Return the part of a file name before the last _DM, or before .fft"""
+    ind = infilenm.rfind("_DM")
+    return infilenm[:ind] if ind >= 0 else infilenm[: -len(".fft")]
+
+
 def group_infiles(infilenms):
     """Find the common basenames of files, and sort each by numerical DM, if present
 
@@ -62,18 +68,13 @@ def group_infiles(infilenms):
     basenames = []
     DMs = []
     for name in names:
+        basename = get_basename(name)
+        if basename not in basenames:
+            basenames.append(basename)
         try:
-            ind = name.rfind("_DM")
-            if name[:ind] not in basenames:
-                basenames.append(name[:ind])
-            try:
-                dm = float(name[ind + 3 : -4])
-            except ValueError:
-                dm = None
+            dm = float(name[len(basename) + len("_DM") : -len(".fft")])
         except ValueError:
-            if name[:-4] not in basenames:
-                basenames.append(name[:-4])
-                dm = None
+            dm = None
         DMs.append(dm)
     if len(basenames) == 1:
         print(f"All files have the same basename '{basenames[0]}'")
@@ -85,7 +86,7 @@ def group_infiles(infilenms):
         tmp = []
         nodms = []
         for ii, name in enumerate(names):
-            if name.startswith(basename):
+            if get_basename(name) == basename:
                 if DMs[ii] is not None:
                     tmp.append((DMs[ii], name))
                 else:
@@ -114,8 +115,6 @@ def process_birds(birdlines, T, baryv, info):
     # but required for the _really_ bright ones
     min_psr_width = 40.0 / T
     for line in birdlines:
-        bary = 0
-        baryfact = 1.0
         line = line[:-1]
         if len(line) <= 3 or line[0] == "#":
             continue
@@ -144,19 +143,19 @@ def process_birds(birdlines, T, baryv, info):
         else:
             words = line.split()
             increase_width = 0
-            bary = 0
+            # Freqs are topocentric unless the 'bary' column says otherwise.
+            # Convert them to the frame of the data:  f_bary = f_topo * (1 + v/c)
+            bary = int(words[4]) if len(words) >= 5 else 0
+            if info.bary:
+                baryfact = 1.0 if bary else (1.0 + baryv)
+            else:
+                baryfact = 1.0 / (1.0 + baryv) if bary else 1.0
             if len(words) >= 3:
                 freq = float(words[0])
                 width = float(words[1])
                 numharm = int(words[2])
                 if len(words) >= 4:
                     increase_width = int(words[3])
-                    if len(words) >= 5:
-                        bary = int(words[4])
-                        if info.bary:
-                            baryfact = 1.0 if bary else (1.0 + baryv)
-                        else:
-                            baryfact = (1.0 + baryv) if bary else 1.0
                 trains += 1
                 if increase_width:
                     for harm in range(1, numharm + 1):
@@ -166,7 +165,7 @@ def process_birds(birdlines, T, baryv, info):
                         birds.append((freq * harm * baryfact, width))
             else:
                 freqs += 1
-                birds.append((float(words[0]), float(words[1])))
+                birds.append((float(words[0]) * baryfact, float(words[1])))
     print(
         "  Read %d freqs, %d pulsars, and %d harmonic series." % (freqs, psrs, trains)
     )
@@ -263,7 +262,8 @@ The 'grow' flag specifies if the width for each harmonic increases in size.
 That is sometimes useful for some types of RFI or for binary pulsars.
 
 The 'bary' column tells whether the specified freq is barycentric
-or not (i.e. topocentric, like pure, local, RFI tones).
+or not (i.e. topocentric, like pure, local, RFI tones).  Without it, the
+freq is topocentric.  Freqs are converted to match the .fft file.
 
 Example .birds file:
 #-------------------------------------
@@ -311,7 +311,7 @@ def main() -> None:
     for infilenm in infilenms:
         currsize = os.stat(infilenm).st_size
         with open(infilenm, "rb+") as infile:
-            currbase = [x for x in bases if infilenm.startswith(x)][-1]
+            currbase = get_basename(infilenm)
             if (currsize != lastsize) or (currbase != lastbase):
                 fn, ext = os.path.splitext(infilenm)
                 print(f"Reading file info from '{fn}.inf'")
@@ -327,8 +327,9 @@ def main() -> None:
                         obs=obscode(info.telescope),
                         bary=info.bary,
                     )
-                # Only re-compute freqs to zap if the times are also different
-                if currT != lastT:
+                # Only re-compute freqs to zap if the times or the observation
+                # (and so baryv) are also different
+                if currT != lastT or currbase != lastbase:
                     zaplist = process_birds(birds, currT, baryv, info)
                     # print(zaplist)
             # Now actually do the zapping
