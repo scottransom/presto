@@ -120,8 +120,9 @@ void max_rzw_arr_harmonics(fcomplex data[], long numdata,
         locpow = get_localpower3d(data, numdata, rh, zh, wh);
         rh_frac = modf(rh, &rh_int);
         // Will do 1+ bins below and 1+ bins above rin
-        lobin = (long) rh_int - 1;
-        if (hind==0) hhlobin = lobin;
+        if (hind==0) hhlobin = (long) rh_int - 1;
+        // The lowest bin that the lookup below needs for this harmonic
+        lobin = (long) floor(hhlobin * hfrac);
         fftlen = next2_to_n(numbetween * (2 * kern_half_width + extra));
         // Create the RZW volume for the harmonic.
         // Note that we are computing the z and w values in exact harmonic
