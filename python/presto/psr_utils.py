@@ -1290,9 +1290,11 @@ def gal_z_accel(l: float, b: float, D: float) -> float:
     """
     Return the approximate projected acceleration/c towards the Galactic plane.
 
-    This is ``(a_p - a_ssb) dot n / c`` caused by the acceleration of the
-    pulsar towards the plane of the Galaxy. This is eqn 3+4 of Nice &
-    Taylor 1995.
+    This is the size of the projected acceleration of the pulsar towards the
+    plane of the Galaxy, from eqn 3+4 of Nice & Taylor 1995, and it is never
+    negative. The acceleration points back towards the Sun's side, so
+    ``(a_p - a_ssb) dot n / c`` is *minus* this value: subtract it from
+    `galactic_accel`, which includes the sign.
 
     Parameters
     ----------
@@ -1306,7 +1308,7 @@ def gal_z_accel(l: float, b: float, D: float) -> float:
     Returns
     -------
     float
-        The projected acceleration/c in s^-1.
+        The projected acceleration/c in s^-1 (positive towards the plane).
     """
     sb = np.sin(b * pc.DEGTORAD)
     z = D * sb

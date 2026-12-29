@@ -122,6 +122,9 @@
  * **`Spectra.trim()` with a negative number trims the beginning, as documented.** It
    kept only that many spectra from the end, and set `numspectra` and `starttime`
    wrongly. New `tests/test_spectra.py`.
+ * **The docstring of `psr_utils.gal_z_accel()` now gives the sign it returns.** The
+   value is positive towards the Galactic plane, so it must be subtracted from
+   `galactic_accel()`, not added. The returned value does not change.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
