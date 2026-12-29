@@ -61,6 +61,9 @@
    14%, 24% and 40% of the range was not searched. New `tests/test_ddplan.py`.
  * **The script written by `DDplan.py -w` runs again with NumPy 2.** It contained
    `np.int64(...)` without importing numpy. New `tests/test_ddplan_write.py`.
+ * **`simple_zapbirds.py` zaps each observation at its own frequencies.** When several
+   observations of equal length were given at once, the barycentric frequencies of the
+   first one were used for all of them. New `tests/test_simple_zapbirds.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

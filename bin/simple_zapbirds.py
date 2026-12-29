@@ -327,8 +327,9 @@ def main() -> None:
                         obs=obscode(info.telescope),
                         bary=info.bary,
                     )
-                # Only re-compute freqs to zap if the times are also different
-                if currT != lastT:
+                # Only re-compute freqs to zap if the times or the observation
+                # (and so baryv) are also different
+                if currT != lastT or currbase != lastbase:
                     zaplist = process_birds(birds, currT, baryv, info)
                     # print(zaplist)
             # Now actually do the zapping
