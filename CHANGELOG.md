@@ -55,6 +55,10 @@
    correlation.  Its phase had the wrong sign: a pulse at phase 0.2 gave a TOA at phase
    0.8.  With `-t` and without `-r` it also ignored that the template should be rotated.
    New `tests/test_get_toas_corr.py`.
+ * **`DDplan.py -p N -w` no longer leaves gaps in DM.** Rounding the number of
+   `prepsubband` calls up to a multiple of `N` reduces the number of DMs per call, but
+   the calls kept their old spacing. For DM 0-500 at 1.4 GHz with `-p 8`, `16` and `40`,
+   14%, 24% and 40% of the range was not searched. New `tests/test_ddplan.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

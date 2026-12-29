@@ -79,6 +79,11 @@ class dedisp_method(object):
                         and self.numprepsub * self.DMs_per_prepsub > self.numDMs
                     ):
                         self.DMs_per_prepsub -= 1
+                    # The calls must be spaced by the DMs that each one covers
+                    self.dsubDM = self.DMs_per_prepsub * dDM
+                    self.sub_smearing = subband_smear(
+                        self.dsubDM, numsub, self.obs.BW, self.obs.f_ctr
+                    )
                 self.numDMs = self.numprepsub * self.DMs_per_prepsub
         else:
             self.numDMs = numDMs
