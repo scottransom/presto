@@ -37,6 +37,11 @@
    affected folds where `prepfold` handles the orbit itself (`-par` with barycentered
    data, `-psr`, and `-bin`), but not those with polycos.  New
    `tests/test_prepfold_orbit.py`.
+ * **The orbital phase from a par file with PBDOT is now right.**  The time since T0 was
+   divided by the orbital period at the current epoch, as if all orbits since T0 had
+   taken that long.  The error was as large as without PBDOT, with the opposite sign: 20
+   s for B1913+16 after 21 years.  This affects `prepfold` folds that do not use polycos
+   and `psrepoch()` in Python.  New `tests/test_readpar_pbdot.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
