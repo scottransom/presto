@@ -143,6 +143,9 @@
  * **`orbellipsefit.py` gives the right T0 for all orbital phases.**  It was wrong by
    half an orbit if the first file was from the half of the orbit where the observed
    period is shorter than the intrinsic one.  New `tests/test_orbellipsefit.py`.
+ * **`-ignorechan` with a file no longer loses the last character** if the file does not
+   end with a newline (e.g. those from `weights_to_ignorechan.py`), so `0:9,120:127` is
+   not read as `0:9,120:12`. New `tests/test_ignorechan_file.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

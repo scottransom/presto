@@ -112,6 +112,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_psr_utils.py \
   tests/test_pfd_events.py \
   tests/test_orbellipsefit.py \
+  tests/test_ignorechan_file.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
