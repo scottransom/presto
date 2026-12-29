@@ -84,6 +84,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_polycos.py tests/test_flatten_viewer.py tests/test_realfft.py \
   tests/test_mask.py \
   tests/test_bary_turnaround.py \
+  tests/test_mask_long_delay.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
