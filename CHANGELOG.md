@@ -106,6 +106,10 @@
    normalization, not in the sums over the photons, so the weighted H statistic was far
    too high (46 instead of 2.5 on average for uniform phases with random weights) and
    did not depend on which photon had which weight. New `tests/test_events.py`.
+ * **`single_pulse_search.py` no longer drops good pulses that follow a bad block and a
+   bright pulse.** The block numbers of the candidates were not updated when related
+   candidates were removed, so the "bad" label moved to later pulses in the same chunk.
+   New `tests/test_single_pulse_search.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
