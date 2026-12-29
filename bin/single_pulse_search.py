@@ -541,13 +541,14 @@ def main():
                         hibins = np.flatnonzero(goodchunk>opts.threshold)
                         hivals = goodchunk[hibins]
                         hibins += chunknum * chunklen
-                        hiblocks = np.minimum(hibins // detrendlen, numblocks-1)
                         hibins = hibins.tolist()
                         hivals = hivals.tolist()
                         # Now walk through the new candidates and remove those
                         # that are not the highest but are within downfact/2
                         # bins of a higher signal pulse
                         hibins, hivals = prune_related1(hibins, hivals, downfact)
+                        # The blocks must match the candidates that are left
+                        hiblocks = [min(x // detrendlen, numblocks-1) for x in hibins]
                         # Insert the new candidates into the candlist, but
                         # keep it sorted...
                         for bin, val, block in zip(hibins, hivals, hiblocks):

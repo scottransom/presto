@@ -186,7 +186,7 @@ int main(int argc, char *argv[])
         double *starts = NULL, *prestarts = NULL;
 
         /* The blocks' starting r values, from the same sums as a serial
-         * walk through the spectrum (obs.rlo need not be an integer) */
+         * walk through the spectrum */
         {
             double startr;
             long maxblocks = (long) (fmax(obs.highestbin - obs.rlo, 0.0) / rstep) + 2;
@@ -333,7 +333,8 @@ int main(int argc, char *argv[])
             print_percent_complete(ii, numcands, "optimization", 0);
 
             /* Calculate the properties of the fundamentals */
-            props = (fourierprops *) malloc(sizeof(fourierprops) * numcands);
+            /* (calloc() so that the padding in the .cand file is zeros) */
+            props = (fourierprops *) calloc(numcands, sizeof(fourierprops));
             listptr = cands;
             for (ii = 0; ii < numcands; ii++) {
                 cand = (accelcand *) (listptr->data);

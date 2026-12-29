@@ -196,13 +196,17 @@ def Htest_exact(
     N = len(phases)
     Zm2s = np.zeros(maxnumharms, dtype=float)
     rad_phases = 2.0 * np.pi * phases
+    ws = weights if weights is not None else 1.0
     weightfact = 1.0 / (np.sum(weights**2.0) / N) if weights is not None else 1.0
     for harmnum in range(1, maxnumharms + 1):
         phss = harmnum * rad_phases
         Zm2s[harmnum - 1] = (
             2.0
             / N
-            * (np.add.reduce(np.sin(phss)) ** 2.0 + np.add.reduce(np.cos(phss)) ** 2.0)
+            * (
+                np.add.reduce(ws * np.sin(phss)) ** 2.0
+                + np.add.reduce(ws * np.cos(phss)) ** 2.0
+            )
         )
         Zm2s[harmnum - 1] *= weightfact
     hs = np.add.accumulate(Zm2s) - 4.0 * np.arange(1.0, maxnumharms + 1) + 4.0

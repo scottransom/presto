@@ -86,6 +86,12 @@ int main(int argc, char *argv[])
     /* Parse the command line using the excellent program Clig */
 
     cmd = parseCmdline(argc, argv);
+
+    /* Stop now if the lists cannot be read, not after the whole search */
+    if (cmd->zapchanstrP)
+        free(ranges_to_ivect(cmd->zapchanstr, 0, 0, &ii));
+    if (cmd->zapintsstrP)
+        free(ranges_to_ivect(cmd->zapintsstr, 0, 0, &ii));
     spectra_info_set_defaults(&s);
     s.filenames = cmd->argv;
     s.num_files = cmd->argc;

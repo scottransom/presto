@@ -3,6 +3,13 @@
 void hunt(double *xx, int n, double x, int *jlo);
 int compare_birds(const void *ca, const void *cb);
 
+static int not_a_birdie(const char *line)
+/* Return 1 if 'line' is a comment or is blank, otherwise 0 */
+{
+    return line[0] == '#' || line[strspn(line, " \t\r\n")] == '\0';
+}
+
+
 int get_birdies(char *zapfilenm, double T, double avg_vel,
                 double **lobins, double **hibins)
 /* Open, read, and close a text file containing frequencies (Hz)   */
@@ -27,14 +34,12 @@ int get_birdies(char *zapfilenm, double T, double avg_vel,
     /* Read the input file once to count the birdies */
 
     numzap = 0;
-    while (!feof(zapfile)) {
-        fgets(line, 200, zapfile);
-        if (line[0] == '#')
+    while (fgets(line, 200, zapfile)) {
+        if (not_a_birdie(line))
             continue;
         else
             numzap++;
     }
-    numzap--;
 
     /* Allocate the birdie arrays */
 
@@ -46,7 +51,7 @@ int get_birdies(char *zapfilenm, double T, double avg_vel,
     ii = 0;
     while (ii < numzap) {
         fgets(line, 200, zapfile);
-        if (line[0] == '#')
+        if (not_a_birdie(line))
             continue;
         else {
             if (line[0] == 'B') {
@@ -113,14 +118,12 @@ int get_std_birds(char *zapfilenm, double T, double avg_vel,
     /* Read the input file once to count the birdies */
 
     numzap = 0;
-    while (!feof(zapfile)) {
-        fgets(line, 200, zapfile);
-        if (line[0] == '#')
+    while (fgets(line, 200, zapfile)) {
+        if (not_a_birdie(line))
             continue;
         else
             numzap++;
     }
-    numzap--;
 
     /* Allocate the birdie arrays */
 
@@ -132,7 +135,7 @@ int get_std_birds(char *zapfilenm, double T, double avg_vel,
     ii = 0;
     while (ii < numzap) {
         fgets(line, 200, zapfile);
-        if (line[0] == '#')
+        if (not_a_birdie(line))
             continue;
         else {
             sscanf(line, "%lf %lf\n", &freq, &harm);

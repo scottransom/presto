@@ -104,6 +104,24 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_offset_gap.py \
   tests/test_numout_gap.py \
   tests/test_prepsubband_gap_stats.py \
+  tests/test_events.py \
+  tests/test_single_pulse_search.py \
+  tests/test_max_pulsed_frac.py \
+  tests/test_spectra.py \
+  tests/test_stacksearch.py \
+  tests/test_psr_utils.py \
+  tests/test_pfd_events.py \
+  tests/test_orbellipsefit.py \
+  tests/test_ignorechan_file.py \
+  tests/test_ignorechan_errors.py \
+  tests/test_toas2dat.py \
+  tests/test_minifft.py \
+  tests/test_birds_file.py \
+  tests/test_accelsearch_rlo.py \
+  tests/test_localpower.py \
+  tests/test_rfifind_birdies.py \
+  tests/test_maximize_rzw.py \
+  tests/test_cand_file.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [

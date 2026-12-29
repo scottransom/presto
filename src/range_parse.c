@@ -272,6 +272,14 @@ int *ranges_to_ivect(char *str, int minval, int maxval, int *numvals)
 #ifdef DEBUGPRINT
     printf("\nThere are %d ranges...\n\n", numranges);
 #endif
+    if (numranges < 0) {
+        fprintf(stderr,
+                "\nError:  cannot read this list of ranges.  The format is\n"
+                "        min:max[:step] or single numbers, separated by commas,\n"
+                "        without spaces:\n"
+                "        %s\n\n", str);
+        exit(1);
+    }
     if (numranges == 0) {
         *numvals = 0;
         return NULL;

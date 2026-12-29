@@ -284,7 +284,7 @@ if __name__ == '__main__':
     # This needs to be done...
     if (A1 > 0.0) :
         Porb_days = Porb/86400.0
-        phis = arctan(-accs*P1/(A1*(ps-P0)))
+        phis = arctan2(-accs*P1, A1*(ps-P0))
         Tascs = mjds - phis*Porb_days/(2.0*pi)
         # Make this do some kind of fit!
         T0 = Tascs[0]

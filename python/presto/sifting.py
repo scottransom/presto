@@ -553,7 +553,7 @@ class Candlist(object):
                             (cand.p*1000, short_period*1000)
                 self.mark_as_bad(ii, 'shortperiod')
 
-    def reject_knownbirds(self, known_birds_f=[], known_birds_p=[]):
+    def reject_knownbirds(self, known_birds_f=None, known_birds_p=None):
         """Find and remove candidates conincident with known birds.
 
             Inputs:
@@ -591,7 +591,7 @@ class Candlist(object):
                     known_bird = 1
                     cand.note = "Period (%.2f ms) is within %g ms " \
                                     "of a known birdie centred at %.2f ms" % \
-                                    (cand.f*1000, err, bird)
+                                    (cand.p*1000, err, bird)
                     break
             if known_bird:
                 self.mark_as_bad(ii, 'knownbirds')

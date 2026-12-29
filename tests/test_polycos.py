@@ -1,11 +1,14 @@
 """Tests for presto.polycos, the reader for TEMPO1-format polycos."""
 
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from presto import polycos
+from presto import infodata, polycos
 
 PARFILE = Path(__file__).parent / "prepfold" / "M28A.par"
 
@@ -92,3 +95,46 @@ def test_create_polycos_meerkat(tmp_path, monkeypatch) -> None:
     real-data run instead (tests/test_polycos_sites.py).
     """
     check_create_polycos("m", tmp_path, monkeypatch)
+
+
+def write_polycos(path: Path, pulsars: dict[str, float]) -> None:
+    """Write polycos with constant frequencies for 1.5 hours around MJD 60000.0."""
+    txt = ""
+    for name, f0 in pulsars.items():
+        for m in (-1 / 48, 0, 1 / 48):
+            txt += f"{name:<10.10s} 25-Feb-23  000000.00{60000 + m:20.11f}{0:21.6f}  0.000 -7.000\n"
+            line = f"{1e6 + f0 * m * 86400:20.6f}{f0:18.12f}{'gbt':>5s}{60:5d}{3:5d}{1400:10.3f}"
+            txt += f"{line:79s}\n"
+            txt += f"{0:25.17e}{0:25.17e}{0:25.17e}\n"
+    path.write_text(txt)
+
+
+F_A, F_C = 86.4816366, 118.538253056  # Two of the pulsars in Terzan 5
+
+
+@pytest.mark.parametrize("pulsars, psr, expected", [
+    ({"1748-2446A": F_A, "1748-2446C": F_C}, "1748-2446C", F_C),
+    ({"1748-2446A": F_A, "1748-2446C": F_C}, "1748-2446A", F_A),
+    # tempo2 cuts names after 10 characters
+    ({"0024-7204C": F_A, "0024-7204a": F_C}, "0024-7204aa", F_C),
+    # Shortened names are accepted if there is no better one
+    ({"1748-24": F_C}, "1748-2446C", F_C),
+])
+def test_prepfold_uses_the_named_pulsar(tmp_path: Path, pulsars: dict[str, float],
+                                        psr: str, expected: float) -> None:
+    """prepfold -psr folds with the polycos of that pulsar if the file holds several."""
+    N, dt = 2**15, 1e-3
+    np.random.default_rng(1).normal(size=N).astype(np.float32).tofile(tmp_path / "p.dat")
+    inf = infodata.infodata(str(Path(__file__).parent / "1937_DM71.02_zerodm.inf"))
+    inf.basenm, inf.epoch, inf.N, inf.dt, inf.bary = "p", 60000.0, N, dt, 0
+    inf.breaks = 0
+    inf.to_file(str(tmp_path / "p.inf"))
+    write_polycos(tmp_path / "all.polycos", pulsars)
+    res = subprocess.run(
+        ["prepfold", "-noxwin", "-nosearch", "-n", "16", "-npart", "8", "-psr", psr,
+         "-polycos", "all.polycos", "-o", "p", "p.dat"],
+        cwd=tmp_path, capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout[-3000:] + res.stderr[-3000:]
+    assert "Read 3 set(s) of polycos" in res.stdout
+    f = float(re.search(r"Folding frequency *\(hz\) *= *(\S+)", res.stdout).group(1))
+    assert f == pytest.approx(expected, rel=1e-9)

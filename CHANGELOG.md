@@ -1,4 +1,10 @@
 ## Development (unreleased, since v6.4.0):
+ * **`rfifind` sums the harmonics of periodic RFI correctly.**  `search_fft()` had the same
+   mistake as `search_bin`: for the sum of 3 or 4 harmonics it added powers at the wrong
+   frequencies, and some of them twice, so the significances in the birdie tables were
+   often too high.  The tables change, and so does the `.rfi` file.  The masks do not
+   depend on these sums.
+ * **`toas2dat` no longer reads past the end of its list of TOAs.**
  * **Raw-data tools no longer crash for a user ID with no password entry.**  `rfifind`,
    `prepdata` and others put the user's login name in the `.inf` data without checking
    that there was one, so they segfaulted in containers run with the host's user ID
@@ -102,6 +108,101 @@
    no longer averages the last block of the padding, and blocks of filterbank data that
    begin with the end of a gap are now marked as padded.  New
    `tests/test_prepsubband_gap_stats.py`.
+ * **`events.Htest_exact()` applies the photon weights.** They were only used in the
+   normalization, not in the sums over the photons, so the weighted H statistic was far
+   too high (46 instead of 2.5 on average for uniform phases with random weights) and
+   did not depend on which photon had which weight. New `tests/test_events.py`.
+ * **`single_pulse_search.py` no longer drops good pulses that follow a bad block and a
+   bright pulse.** The block numbers of the candidates were not updated when related
+   candidates were removed, so the "bad" label moved to later pulses in the same chunk.
+   New `tests/test_single_pulse_search.py`.
+ * **`sifting.known_birds_f` and `sifting.known_birds_p` are used again.**
+   `read_candidates()` and `default_rejection()` ignored both lists, because the
+   defaults of `reject_knownbirds()` were empty lists. New test in
+   `tests/test_sifting.py`.
+ * **`psr_utils.fft_max_pulsed_frac()` returns the correct limit.** It divided by the
+   number of FFT bins instead of the number of photons, so the limit was wrong by a
+   factor of `numphot / N`. New `tests/test_max_pulsed_frac.py`.
+ * **The sifting note for a known birdie period gives the period of the candidate.** It
+   printed 1000 times the frequency instead. New test in `tests/test_sifting.py`.
+ * **`Spectra.trim()` with a negative number trims the beginning, as documented.** It
+   kept only that many spectra from the end, and set `numspectra` and `starttime`
+   wrongly. New `tests/test_spectra.py`.
+ * **The docstring of `psr_utils.gal_z_accel()` now gives the sign it returns.** The
+   value is positive towards the Galactic plane, so it must be subtracted from
+   `galactic_accel()`, not added. The returned value does not change.
+ * **`stacksearch.py` works with thresholds above 8.29 sigma.**  The tail probability
+   was computed as 1 - (a number that rounds to 1), so the threshold power was infinite
+   and nothing was found, without a warning.  `psr_utils.powersum_at_sigma()` is now
+   finite and accurate for strong signals.  New `tests/test_stacksearch.py`.
+ * **Fixes to helper functions in `psr_utils`.** `sigma_power()` (above a power of 36)
+   and `power_at_sigma()` use the one-sided probability, like the rest of the module.
+   `cand_sigma()` no longer returns infinity for strong candidates. `expcos_profile()`
+   wraps narrow pulses near phase 1 and returns for every width. `calc_phs()` is in 0-1,
+   and `calc_t0()` gives the previous phase zero, also before the reference MJD. New
+   `tests/test_psr_utils.py`.
+ * **The `pfd` class gives the right chi^2 and sigma for folds of events.**  It applied
+   the correction for correlated profile bins (`DOF_corr()`), which `prepfold` does not
+   use for `-events`, so the reduced chi^2 was about 1.5 times too high.  Such folds are
+   now recognized from their statistics (new attribute `events`).  New
+   `tests/test_pfd_events.py`.
+ * **`orbellipsefit.py` gives the right T0 for all orbital phases.**  It was wrong by
+   half an orbit if the first file was from the half of the orbit where the observed
+   period is shorter than the intrinsic one.  New `tests/test_orbellipsefit.py`.
+ * **`-ignorechan` with a file no longer loses the last character** if the file does not
+   end with a newline (e.g. those from `weights_to_ignorechan.py`), so `0:9,120:127` is
+   not read as `0:9,120:12`. New `tests/test_ignorechan_file.py`.
+ * **A list of channels or intervals that cannot be read is now an error.**
+   `-ignorechan`, `-zapchan` and `-zapints` (and the lists in `show_pfd`) silently used
+   an empty list if there was a typo, such as `0-9` instead of `0:9`. New
+   `tests/test_ignorechan_errors.py`.
+ * **`toas2dat -text` reads every event in the file.** It stopped at the first empty
+   line, lost the last event if the file did not end with a newline, and could count
+   lines longer than 79 characters more than once. New `tests/test_toas2dat.py`.
+ * **`search_bin` adds the right bins when it sums 3 or more harmonics.**  The
+   3-harmonic sum (the default) used the powers at f, f/2 and f/3 instead of f, 2f/3 and
+   f/3, and the sums of 4 and more harmonics were wrong in the same way.  Signals with 3
+   harmonics were found less often (24% instead of 56% in one simulation), and strong
+   signals with 2 harmonics also gave candidates at 2/3 of their true orbital period.
+   `-harmsum 1` and `2` give the same results as before.  New `tests/test_minifft.py`.
+ * **The last birdie in a `.birds` file is no longer ignored.**  If the file had no
+   newline at the end, or ended with a comment, `zapbirds`, `accelsearch -zaplist` and
+   `explorefft` read one birdie too few and left it in the data.  Blank lines are now
+   skipped; they used to repeat the previous birdie.  New `tests/test_birds_file.py`.
+ * **`accelsearch -rlo` is rounded down to a whole bin, as `-flo` already was.**  In the
+   standard (not in-memory) search, which every `-wmax` search uses, a fraction of about
+   0.25-0.75 shifted the subharmonics against the highest harmonic, and candidates with
+   several harmonics lost up to 0.9 sigma in a test at 8-9 sigma.  Whole numbers give
+   the same results as before.  New `tests/test_accelsearch_rlo.py`.
+ * **The local power is no longer too low within about 15 bins of the ends of an FFT.**
+   `get_localpower()` and `get_localpower3d()` divided by 20 bins even when part of the
+   window was outside the data, so the level could be half of the true one, and the
+   optimized ("coherent") power of a slow candidate up to twice too high.  `sifting.py`
+   computes its sigmas from those powers: for a 7.6-sigma signal at bin 6 it gave 11.5,
+   and now gives 8.5.  Farther from the ends nothing changes.  New
+   `tests/test_localpower.py`.
+ * **`rfifind` no longer counts harmonic sums twice in its birdie tables.**  When the
+   candidate list of `search_fft()` grew, an inner loop reused the variable of the
+   search loop, so the search jumped back to a low bin and added the subharmonics
+   again.  That gave duplicate candidates with sums that were too high: for a pure 50 Hz
+   tone, the "most significant birdie" was at 100 Hz.  Masks do not change.  New
+   `tests/test_rfifind_birdies.py`.
+ * **The candidate optimizer of jerk searches no longer reads outside its array.**  With
+   8 or more harmonics, `max_rzw_arr_harmonics()` started the volume of some harmonics
+   one bin too high for some frequencies (1 in 8 with 8 harmonics), so its lowest points
+   came from the previous row or from before the array.  A signal exactly at the low end
+   of the optimized range was found up to 1/4 bin (of the highest harmonic) off.  The
+   candidate files of 30 test searches did not change.  New
+   `tests/test_maximize_rzw.py`.
+ * **`accelsearch` no longer writes uninitialized bytes to the `.cand` file.**  Each
+   `fourierprops` record has 8 bytes of padding, which held whatever was in memory, so
+   two identical runs could give different files.  They are now zero.  The values and
+   the file format are unchanged.  New `tests/test_cand_file.py`.
+ * **`prepfold -polycos` uses the polycos of the right pulsar if the file has
+   several.**  Only the first 4 characters of the names were compared, so in a file for
+   1748-2446A and 1748-2446C the first one was always used.  Now the whole name is
+   compared (up to the 10 characters that tempo2 writes).  If no name matches, the old
+   rule still applies, with a warning.  New tests in `tests/test_polycos.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
