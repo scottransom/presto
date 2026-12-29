@@ -17,6 +17,33 @@ void add_to_inf_epoch(infodata * data, double seconds)
     data->mjd_f -= 1.0 ? (data->mjd_f > 1.0) : 0.0;
 }
 
+void offset_inf_onoff(infodata * data, double numbins)
+/* Count the on/off bins from 'numbins' after the start of the data. */
+/* Pairs that end before the new start are removed.  If the new      */
+/* start is in a gap, a first pair of 0,0 marks the start of it.     */
+{
+    int ii, nn = 0;
+
+    /* Without gaps there is nothing to shift */
+    if (data->numonoff < 2)
+        return;
+    for (ii = 0; ii < data->numonoff; ii++) {
+        double on = data->onoff[2 * ii] - numbins;
+        double off = data->onoff[2 * ii + 1] - numbins;
+
+        if (off < 0.0)
+            continue;
+        if (nn == 0 && on > 0.0) {
+            data->onoff[0] = data->onoff[1] = 0.0;
+            nn++;
+        }
+        data->onoff[2 * nn] = (on > 0.0) ? on : 0.0;
+        data->onoff[2 * nn + 1] = off;
+        nn++;
+    }
+    data->numonoff = nn;
+}
+
 void read_inf_line_valstr(FILE * infofile, char *valstr, char *errdesc)
 {
     char line[250], *sptr = NULL;
