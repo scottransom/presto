@@ -80,6 +80,10 @@
    and `mpiprepsubband` changed the start time but not the on/off bins, so the padding
    was written too late in the time series, over good data, and the `.inf` file listed
    wrong on/off bins. New `offset_inf_onoff()` and `tests/test_offset_gap.py`.
+ * **`-numout` gives the requested length if it ends in a gap between files.**
+   `prepdata`, `prepsubband` and `mpiprepsubband` kept the on/off bins of the later
+   files, so with more than two files the `.dat` file was padded far past the length in
+   the `.inf` file. New `tests/test_numout_gap.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

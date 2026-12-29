@@ -101,6 +101,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_zapbirds_names.py \
   tests/test_downsamp_gap.py \
   tests/test_offset_gap.py \
+  tests/test_numout_gap.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
