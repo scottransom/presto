@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`accelsearch` searches all of the range up to `-fhi` or `-rhi`** (issue #235).  It
+   stopped at the last whole block (thousands of Fourier bins with large `-zmax`), so
+   the top of the range was skipped, or all of it if it was narrower than a block,
+   without a warning.  Searches up to the end of the spectrum do not change.  New
+   `tests/test_accelsearch_range.py`.
  * **`prepfold` no longer reads past the end of its table of orbital delays.**  For
    binaries folded without polycos, the table could stop just before the last samples
    of the data, so up to the last 0.25 s used whatever was in memory after it.

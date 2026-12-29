@@ -191,8 +191,15 @@ int main(int argc, char *argv[])
             double startr;
             long maxblocks = (long) (fmax(obs.highestbin - obs.rlo, 0.0) / rstep) + 2;
             starts = (double *) malloc(maxblocks * sizeof(double));
-            for (startr = obs.rlo; startr + rstep < obs.highestbin; startr += rstep)
+            /* The last block may go past the highest bin to search, where
+             * record_row_hits() ignores the hits, but not past the end of the
+             * spectrum: a block of mostly padding could not be normalized. */
+            for (startr = obs.rlo; startr < obs.highestbin
+                 && startr + rstep < obs.numbins - 1; startr += rstep)
                 starts[numblocks++] = startr;
+            if (numblocks == 0)
+                printf("Warning:  the range to search is too close to the end of the "
+                       "spectrum.\n  Nothing will be searched!\n\n");
             if (obs.inmem) {
                 /* The saved F-Fdot plane at low freqs, for in-memory
                  * searches of harmonics that are below obs.rlo */

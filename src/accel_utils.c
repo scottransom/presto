@@ -1560,7 +1560,8 @@ static inline int count_row_hits(const float *restrict row, int numrs, float pow
 static void record_row_hits(const ffdotpows *ffdot, int ii, int jj, int numharm,
                             const accelobs *obs, accelwork *ws)
 /* Append the powers in row (ii, jj) of ffdot that are above the stage's */
-/* power cutoff to ws's hits, in r order.                               */
+/* power cutoff to ws's hits, in r order.  Skip those above obs->rhi,   */
+/* since the last block can extend past it.                             */
 {
     const float powcut = obs->powcut[twon_to_index(numharm)];
     const long long numindep = obs->numindep[twon_to_index(numharm)];
@@ -1574,6 +1575,8 @@ static void record_row_hits(const ffdotpows *ffdot, int ii, int jj, int numharm,
 
         if (pow <= powcut)
             continue;
+        if (ffdot->rlo + kk * (double) ACCEL_DR > obs->rhi)
+            break;
         if (ws->numhits == ws->maxhits) {
             ws->maxhits *= 2;
             ws->hits = (accelhit *) realloc(ws->hits, ws->maxhits * sizeof(accelhit));
