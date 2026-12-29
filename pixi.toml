@@ -87,6 +87,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_mask_long_delay.py \
   tests/test_psrfits2fil.py \
   tests/test_sigproc_foff.py \
+  tests/test_sigproc_ifs.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
