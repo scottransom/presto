@@ -331,7 +331,6 @@ void search_minifft(fcomplex *minifft, int numminifft,
 
     if (numharmsum > 1) {
         sumpows = gen_fvect(numtosearch);
-        memcpy(sumpows, fullpows, sizeof(float) * numtosearch);
         for (ii = 2; ii <= numharmsum; ii++) {
             offset = ii / 2;
             numindep = (hibin - lobin + 1.0) / (double) ii;
@@ -341,7 +340,10 @@ void search_minifft(fcomplex *minifft, int numminifft,
                 minsig = cands[numcands - 1].mini_sigma;
             minpow = power_for_sigma(minsig, ii, numindep);
             for (jj = lobin * ii; jj < hibin; jj++) {
-                sumpows[jj] += fullpows[(jj + offset) / ii];
+                /* The ii harmonics of a signal with its highest one at jj */
+                sumpows[jj] = 0.0;
+                for (int kk = 1; kk <= ii; kk++)
+                    sumpows[jj] += fullpows[((long long) jj * kk + offset) / ii];
                 if (sumpows[jj] > minpow) {
                     cands[numcands - 1].mini_r = (dr * (double) jj) / ii;
                     cands[numcands - 1].mini_power = sumpows[jj];

@@ -115,6 +115,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_ignorechan_file.py \
   tests/test_ignorechan_errors.py \
   tests/test_toas2dat.py \
+  tests/test_minifft.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
