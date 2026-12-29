@@ -121,6 +121,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_localpower.py \
   tests/test_rfifind_birdies.py \
   tests/test_maximize_rzw.py \
+  tests/test_cand_file.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [

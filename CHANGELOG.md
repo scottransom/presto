@@ -188,6 +188,10 @@
    of the optimized range was found up to 1/4 bin (of the highest harmonic) off.  The
    candidate files of 30 test searches did not change.  New
    `tests/test_maximize_rzw.py`.
+ * **`accelsearch` no longer writes uninitialized bytes to the `.cand` file.**  Each
+   `fourierprops` record has 8 bytes of padding, which held whatever was in memory, so
+   two identical runs could give different files.  They are now zero.  The values and
+   the file format are unchanged.  New `tests/test_cand_file.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
