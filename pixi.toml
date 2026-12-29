@@ -91,6 +91,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_psrfits2fil_tstart.py \
   tests/test_prepfold_orbit.py \
   tests/test_readpar_pbdot.py \
+  tests/test_readpar_fb0.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [

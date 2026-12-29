@@ -18,6 +18,8 @@
   T0       Epoch of periastron passage of 1st orbit (MJD)
   TASC     Epoch of ascending node passage (MJD)
   PB       Period of 1st orbit (days)
+  FB0      Alternative for PB: orbital frequency (Hz)
+  FB       Alternative for FB0
   OM       Longitude of periastron passage, 2st orbit (deg)
   EPS1     First Laplace parameter [eccentricity times sin(omega)]
   EPS2     Second Laplace parameter [eccentricity times cos(omega)]
@@ -32,6 +34,7 @@
   F3, F4, F5,...  Higher order frequency derivative terms
   OM2DOT   Second time derivative of angle of periastron (rad/s^2)
   X2DOT    Second time derivative of projected semi-major axis (1/s)
+  FB1, FB2,...  Orbital frequency derivative terms
 */
 
 /* Test routine
@@ -163,6 +166,12 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     strtod(fortran_double_convert(value), &value) * SECPERDAY;
                 if (DEBUGOUT)
                     printf("  P_orb  = %.15g\n", psr->orb.p);
+            } else if (strncmp("FB0", keyword, 80) == 0 ||
+                       strncmp("FB", keyword, 80) == 0) {
+                value = strtok(NULL, " \t\n");
+                psr->orb.p = 1.0 / strtod(fortran_double_convert(value), &value);
+                if (DEBUGOUT)
+                    printf("  P_orb  = %.15g\n", psr->orb.p);
             } else if (strncmp("PBDOT", keyword, 80) == 0) {
                 value = strtok(NULL, " \t\n");
                 psr->orb.pd =
@@ -231,6 +240,8 @@ int get_psr_from_parfile(char *parfilenm, double epoch, psrparams * psr)
                     printf("  EPS2DOT  = %.15g\n", eps2d);
             } else if (strncmp("OM2DOT", keyword, 80) == 0 ||
                        strncmp("X2DOT", keyword, 80) == 0 ||
+                       strncmp("FB1", keyword, 80) == 0 ||
+                       strncmp("FB2", keyword, 80) == 0 ||
                        strncmp("F3", keyword, 80) == 0 ||
                        strncmp("F4", keyword, 80) == 0 ||
                        strncmp("F5", keyword, 80) == 0) {

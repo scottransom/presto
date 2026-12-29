@@ -42,6 +42,10 @@
    taken that long.  The error was as large as without PBDOT, with the opposite sign: 20
    s for B1913+16 after 21 years.  This affects `prepfold` folds that do not use polycos
    and `psrepoch()` in Python.  New `tests/test_readpar_pbdot.py`.
+ * **Par files with the orbital frequency FB0 instead of PB are now read correctly.**
+   The C code ignored FB0 without a warning, so `prepfold` folded the pulsar as if it
+   were isolated (when not using polycos).  FB1 and FB2 are still not used, but there is
+   now a warning.  New `tests/test_readpar_fb0.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
