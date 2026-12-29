@@ -119,6 +119,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_birds_file.py \
   tests/test_accelsearch_rlo.py \
   tests/test_localpower.py \
+  tests/test_rfifind_birdies.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [

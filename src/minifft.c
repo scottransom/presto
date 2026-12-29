@@ -177,8 +177,9 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
                             cands =
                                 (fftcand *) realloc(cands,
                                                     startnc * sizeof(fftcand));
-                            for (jj = nc; jj < startnc; jj++)
-                                cands[jj].sig = 0.0;
+                            /* Not jj, which is the bin being searched */
+                            for (int kk = nc; kk < startnc; kk++)
+                                cands[kk].sig = 0.0;
                         }
                     } else {
                         minpow = power_for_sigma(tmpminsig, ii, hibin - lobin);
