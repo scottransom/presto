@@ -119,6 +119,9 @@
    factor of `numphot / N`. New `tests/test_max_pulsed_frac.py`.
  * **The sifting note for a known birdie period gives the period of the candidate.** It
    printed 1000 times the frequency instead. New test in `tests/test_sifting.py`.
+ * **`Spectra.trim()` with a negative number trims the beginning, as documented.** It
+   kept only that many spectra from the end, and set `numspectra` and `starttime`
+   wrongly. New `tests/test_spectra.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

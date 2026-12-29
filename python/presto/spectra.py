@@ -363,16 +363,16 @@ class Spectra(object):
         -------
         None
         """
-        assert bins < self.numspectra
+        assert abs(bins) < self.numspectra
         if bins == 0:
             return
         elif bins > 0:
             self.data = self.data[:, :-bins]
             self.numspectra = self.numspectra - bins
         elif bins < 0:
-            self.data = self.data[:, bins:]
-            self.numspectra = self.numspectra - bins
-            self.starttime = self.starttime + bins * self.dt
+            self.data = self.data[:, -bins:]
+            self.numspectra = self.numspectra + bins
+            self.starttime = self.starttime - bins * self.dt
 
     def downsample(self, factor: int = 1, trim: bool = True) -> None:
         """
