@@ -1125,7 +1125,9 @@ void setup_orbit_delays(Cmdline *cmd, infodata *idata, foldcand *fc,
             orbdt = 0.5;
         else
             orbdt = T / 4096.0;
-        numbinpoints = (long) floor(T / orbdt + 0.5) + 1;
+        /* The table must reach past the end of the data, since fold()  */
+        /* interpolates between the points on both sides of each sample */
+        numbinpoints = (long) ceil(T / orbdt) + 2;
         Ep = gen_dvect(numbinpoints);
         tp = gen_dvect(numbinpoints);
         for (ii = 0; ii < numbinpoints; ii++) {

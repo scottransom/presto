@@ -1,4 +1,7 @@
 ## Development (unreleased, since v6.4.0):
+ * **`prepfold` no longer reads past the end of its table of orbital delays.**  For
+   binaries folded without polycos, the table could stop just before the last samples
+   of the data, so up to the last 0.25 s used whatever was in memory after it.
  * **`rfifind` masks now cover the last block of every interval.** When no channel was
    zapped for the whole observation, `check_mask()` used the empty list of zapped
    channels instead of the interval's own channels in any block that touched the next
