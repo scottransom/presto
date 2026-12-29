@@ -409,6 +409,7 @@ int read_filterbank_header(sigprocfb * fb, FILE * inputfile)
 void read_filterbank_files(struct spectra_info *s)
 {
     sigprocfb fb;
+    double fch1, foff;
     int ii;
 
     // s->num_files and s->filenames are assumed to be set
@@ -500,11 +501,20 @@ void read_filterbank_files(struct spectra_info *s)
     s->time_per_subint = s->spectra_per_subint * s->dt;
     s->T = s->N * s->dt;
     s->df = fabs(fb.foff);
-    if (fb.foff < 0.0 && s->apply_flipband == -1)
-        s->apply_flipband = 0;  // we do this automatically
+    if (s->apply_flipband == -1)        // we do this automatically
+        s->apply_flipband = (fb.foff < 0.0) ? 0 : 1;
     s->BW = s->num_channels * s->df;
-    s->lo_freq = fb.fch1 - (s->num_channels - 1) * s->df;
-    s->hi_freq = fb.fch1;
+    // fch1 is the first channel in the file:  the highest frequency if
+    // foff < 0, and the lowest one if foff > 0
+    fch1 = fb.fch1;
+    foff = fb.foff;
+    if (foff > 0.0) {
+        s->lo_freq = fch1;
+        s->hi_freq = fch1 + (s->num_channels - 1) * s->df;
+    } else {
+        s->lo_freq = fch1 - (s->num_channels - 1) * s->df;
+        s->hi_freq = fch1;
+    }
     s->fctr = s->lo_freq - 0.5 * s->df + 0.5 * s->BW;
     s->azimuth = fb.az_start;
     s->zenith_ang = fb.za_start;
@@ -555,10 +565,18 @@ void read_filterbank_files(struct spectra_info *s)
                     fabs(fb.foff), ii + 1, s->df);
             exit(1);
         }
-        if (s->hi_freq != fb.fch1) {
+        if ((fb.foff > 0.0) != (foff > 0.0)) {
             fprintf(stderr,
-                    "Error:  high chan freq %f in file #%d does not match original high chan freq %f!!\n",
-                    fb.fch1, ii + 1, s->hi_freq);
+                    "Error:  channel order (foff = %f) in file #%d does not match "
+                    "original channel order (foff = %f)!!\n",
+                    fb.foff, ii + 1, foff);
+            exit(1);
+        }
+        if (fb.fch1 != fch1) {
+            fprintf(stderr,
+                    "Error:  first chan freq %f in file #%d does not match "
+                    "original first chan freq %f!!\n",
+                    fb.fch1, ii + 1, fch1);
             exit(1);
         }
         s->start_MJD[ii] = fb.tstart;
