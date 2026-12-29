@@ -140,6 +140,9 @@
    use for `-events`, so the reduced chi^2 was about 1.5 times too high.  Such folds are
    now recognized from their statistics (new attribute `events`).  New
    `tests/test_pfd_events.py`.
+ * **`orbellipsefit.py` gives the right T0 for all orbital phases.**  It was wrong by
+   half an orbit if the first file was from the half of the orbit where the observed
+   period is shorter than the intrinsic one.  New `tests/test_orbellipsefit.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
