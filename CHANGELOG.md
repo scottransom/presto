@@ -110,6 +110,10 @@
    bright pulse.** The block numbers of the candidates were not updated when related
    candidates were removed, so the "bad" label moved to later pulses in the same chunk.
    New `tests/test_single_pulse_search.py`.
+ * **`sifting.known_birds_f` and `sifting.known_birds_p` are used again.**
+   `read_candidates()` and `default_rejection()` ignored both lists, because the
+   defaults of `reject_knownbirds()` were empty lists. New test in
+   `tests/test_sifting.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
