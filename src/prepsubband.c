@@ -935,8 +935,11 @@ static int get_data(float **outdata, int blocksperread,
     static float *tempzz, *data1, *data2, *dsdata1 = NULL, *dsdata2 = NULL;
     static float *currentdata, *lastdata, *currentdsdata, *lastdsdata;
     static double blockdt;
+    static int padreads = 0;
     int totnumread = 0, numread = 0, ii, jj, tmppad = 0, nummasked = 0;
 
+    if (padreads)
+        padreads--;
     if (firsttime) {
         if (cmd->maskfileP)
             maskchans = gen_ivect(s->num_channels);
@@ -986,8 +989,10 @@ static int get_data(float **outdata, int blocksperread,
                     for (jj = ii * blocksize; jj < (ii + 1) * blocksize; jj++)
                         currentdata[jj] = 0.0;
                 }
+                /* The dedispersed data also use the previous read and the  */
+                /* last block of the one before, so 3 reads have padding.   */
                 if (tmppad)
-                    *padding = 1;
+                    padreads = 3;
             }
         }
         /* Downsample the subband data if needed */
@@ -1016,6 +1021,7 @@ static int get_data(float **outdata, int blocksperread,
         } else
             break;
     }
+    *padding = (padreads > 0);
     if (!cmd->subP) {
         for (ii = 0; ii < cmd->numdms; ii++)
             float_dedisp(currentdsdata, lastdsdata, dsworklen,
