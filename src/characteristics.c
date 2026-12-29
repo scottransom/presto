@@ -127,7 +127,7 @@ double get_localpower(fcomplex * data, long numdata, double r)
   /*      interpolate.                                        */
 {
     double powargr, powargi, sum = 0.0;
-    long ii, binsperside, lo1, lo2, hi1, hi2, intfreq;
+    long ii, binsperside, lo1, lo2, hi1, hi2, intfreq, numsummed;
 
     intfreq = (long) floor(r);
     binsperside = NUMLOCPOWAVG / 2;
@@ -164,8 +164,10 @@ double get_localpower(fcomplex * data, long numdata, double r)
         sum += POWER(data[ii].r, data[ii].i);
     for (ii = lo2; ii < hi2; ii++)
         sum += POWER(data[ii].r, data[ii].i);
-    sum /= (double) NUMLOCPOWAVG;
-    return sum;
+    /* Fewer than NUMLOCPOWAVG bins are summed near the ends of the data */
+
+    numsummed = (hi1 - lo1) + (hi2 - lo2);
+    return numsummed ? sum / numsummed : 0.0;
 }
 
 
@@ -184,7 +186,7 @@ double get_localpower3d(fcomplex * data, long numdata, double r, double z, doubl
 {
     double powargr, powargi, sum = 0.0;
     double lo1, lo2, hi1, hi2, freq;
-    int binsperside, kern_half_width;
+    int binsperside, kern_half_width, numsummed = 0;
     fcomplex ans;
 
     binsperside = NUMLOCPOWAVG / 2;
@@ -221,13 +223,16 @@ double get_localpower3d(fcomplex * data, long numdata, double r, double z, doubl
     for (freq = lo1; freq < hi1; freq += 1.0) {
         rzw_interp(data, numdata, freq, z, w, kern_half_width, &ans);
         sum += POWER(ans.r, ans.i);
+        numsummed++;
     }
     for (freq = lo2; freq < hi2; freq += 1.0) {
         rzw_interp(data, numdata, freq, z, w, kern_half_width, &ans);
         sum += POWER(ans.r, ans.i);
+        numsummed++;
     }
-    sum /= (double) NUMLOCPOWAVG;
-    return sum;
+    /* Fewer than NUMLOCPOWAVG bins are summed near the ends of the data */
+
+    return numsummed ? sum / numsummed : 0.0;
 }
 
 
