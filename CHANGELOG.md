@@ -129,6 +129,12 @@
    was computed as 1 - (a number that rounds to 1), so the threshold power was infinite
    and nothing was found, without a warning.  `psr_utils.powersum_at_sigma()` is now
    finite and accurate for strong signals.  New `tests/test_stacksearch.py`.
+ * **Fixes to helper functions in `psr_utils`.** `sigma_power()` (above a power of 36)
+   and `power_at_sigma()` use the one-sided probability, like the rest of the module.
+   `cand_sigma()` no longer returns infinity for strong candidates. `expcos_profile()`
+   wraps narrow pulses near phase 1 and returns for every width. `calc_phs()` is in 0-1,
+   and `calc_t0()` gives the previous phase zero, also before the reference MJD. New
+   `tests/test_psr_utils.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

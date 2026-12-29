@@ -109,6 +109,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_max_pulsed_frac.py \
   tests/test_spectra.py \
   tests/test_stacksearch.py \
+  tests/test_psr_utils.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
