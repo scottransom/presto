@@ -186,7 +186,7 @@ int main(int argc, char *argv[])
         double *starts = NULL, *prestarts = NULL;
 
         /* The blocks' starting r values, from the same sums as a serial
-         * walk through the spectrum (obs.rlo need not be an integer) */
+         * walk through the spectrum */
         {
             double startr;
             long maxblocks = (long) (fmax(obs.highestbin - obs.rlo, 0.0) / rstep) + 2;
