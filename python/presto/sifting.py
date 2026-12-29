@@ -591,7 +591,7 @@ class Candlist(object):
                     known_bird = 1
                     cand.note = "Period (%.2f ms) is within %g ms " \
                                     "of a known birdie centred at %.2f ms" % \
-                                    (cand.f*1000, err, bird)
+                                    (cand.p*1000, err, bird)
                     break
             if known_bird:
                 self.mark_as_bad(ii, 'knownbirds')

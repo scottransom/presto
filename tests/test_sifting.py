@@ -78,3 +78,16 @@ def test_known_birds_are_used(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(sifting, "known_birds_f", [(60.0, 0.1)])  # Hz
     monkeypatch.setattr(sifting, "known_birds_p", [(20.0, 0.05)])  # ms
     assert freqs() == [7.3]
+
+
+def test_known_bird_period_note() -> None:
+    """The note of a candidate at a known birdie period gives its period in ms."""
+    from presto import sifting
+
+    T = 1000.0
+    cand = sifting.Candidate(1, 10.0, 1, 60.0, 120.0, 50.0 * T, 0.0, "10.00",
+                             "obs_DM10.00_ACCEL_0", T)  # 50 Hz, 20 ms
+    cands = sifting.Candlist([cand], trackbad=True)
+    cands.reject_knownbirds([], [(20.0, 0.05)])
+    (bad,) = cands.badlists["knownbirds"]
+    assert bad.note.startswith("Period (20.00 ms) is within 0.05 ms")
