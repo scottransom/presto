@@ -159,6 +159,10 @@
    harmonics were found less often (24% instead of 56% in one simulation), and strong
    signals with 2 harmonics also gave candidates at 2/3 of their true orbital period.
    `-harmsum 1` and `2` give the same results as before.  New `tests/test_minifft.py`.
+ * **The last birdie in a `.birds` file is no longer ignored.**  If the file had no
+   newline at the end, or ended with a comment, `zapbirds`, `accelsearch -zaplist` and
+   `explorefft` read one birdie too few and left it in the data.  Blank lines are now
+   skipped; they used to repeat the previous birdie.  New `tests/test_birds_file.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
