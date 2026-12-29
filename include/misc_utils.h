@@ -209,6 +209,11 @@ double sphere_ang_diff(double ra1, double dec1, double ra2, double dec2);
 double mjd_sec_diff(int int1, double frac1, int int2, double frac2);
 /* Return the difference in seconds between two MJDs (1 - 2) */
 
+void get_username(char *name, size_t len);
+/* Put the login name of the effective user in 'name' (at most len    */
+/* chars, including the '\0').  A user ID with no password entry, as  */
+/* in a container run with the host's user ID, gives "UID <number>".  */
+
 int move_file(const char *from, const char *to);
 /* Move (rename) file 'from' to 'to', copying it if they are on       */
 /* different filesystems.  Returns 0 on success, -1 (errno set).      */

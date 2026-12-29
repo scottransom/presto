@@ -5,7 +5,6 @@
 #include "fitshead.h"
 #include <unistd.h>
 #include <sys/types.h>
-#include <pwd.h>
 
 #define DEBUGOUT 0
 
@@ -292,7 +291,6 @@ void SPIGOT_INFO_to_inf(SPIGOT_INFO * spigot, infodata * idata)
 {
     double MJD;
     char ctmp[100];
-    struct passwd *pwd;
 
     strcpy(idata->object, spigot->object);
     hours2hms(spigot->ra / 15.0, &(idata->ra_h), &(idata->ra_m), &(idata->ra_s));
@@ -316,9 +314,7 @@ void SPIGOT_INFO_to_inf(SPIGOT_INFO * spigot, infodata * idata)
     idata->bary = 0;
     idata->numonoff = 0;
     strcpy(idata->band, "Radio");
-    // strcpy(idata->analyzer, getlogin());
-    pwd = getpwuid(geteuid());
-    strcpy(idata->analyzer, pwd->pw_name);
+    get_username(idata->analyzer, sizeof(idata->analyzer));
     strcpy(idata->observer, spigot->observer);
     if (spigot->summed_pols)
         sprintf(ctmp,

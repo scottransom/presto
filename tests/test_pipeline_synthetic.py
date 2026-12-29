@@ -12,6 +12,8 @@ reproduces exactly the channel sums of the samples that were written.
 
 from __future__ import annotations
 
+import os
+import pwd
 import subprocess
 from pathlib import Path
 
@@ -256,6 +258,41 @@ def test_filterbank_long_header_strings(tmp_path: Path) -> None:
     assert inf.N == psr.nspec
     assert inf.dt == pytest.approx(psr.tsamp)
     assert name.startswith(inf.object) and len(inf.object) >= 70
+
+
+def user_name(uid: int) -> str | None:
+    """Return the login name of a user ID, or None if it has no password entry."""
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return None
+
+
+def test_analyzer_is_login_name(tmp_path: Path) -> None:
+    """The .inf file records the login name of the user who ran the tool."""
+    write_filterbank(FakePulsar(nspec=2400), str(tmp_path / "user.fil"))
+    run(["prepdata", "-nobary", "-dm", "0", "-o", "user", "user.fil"], tmp_path)
+    uid = os.geteuid()
+    expected = user_name(uid) or f"UID {uid}"
+    assert infodata.infodata(str(tmp_path / "user.inf")).analyzer == expected
+
+
+def test_user_without_passwd_entry(tmp_path: Path) -> None:
+    """Raw data can be read by a user ID that has no password entry.
+
+    That is common in containers run with the host's user ID. Reading the header used to
+    crash there, because the result of getpwuid() was not checked (issue #84). Skipped
+    where a user namespace, which gives the tool such an ID, cannot be made.
+    """
+    uid = next(u for u in range(54321, 60000) if user_name(u) is None)
+    as_unknown = ["unshare", "--user", f"--map-user={uid}"]
+    try:
+        subprocess.run([*as_unknown, "true"], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("cannot create a user namespace")
+    write_filterbank(FakePulsar(nspec=2400), str(tmp_path / "user.fil"))
+    run([*as_unknown, "prepdata", "-nobary", "-dm", "0", "-o", "user", "user.fil"], tmp_path)
+    assert infodata.infodata(str(tmp_path / "user.inf")).analyzer == f"UID {uid}"
 
 
 @pytest.mark.parametrize("nspec", [1000, 2400])
