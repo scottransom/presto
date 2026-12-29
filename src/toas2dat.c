@@ -194,7 +194,8 @@ int main(int argc, char *argv[])
                 numplaced++;
             }
             toaptr++;
-            toa = *toaptr;
+            if ((toaptr - ddata) < ntoas)
+                toa = *toaptr;
         }
 
         /* Write the output data */
