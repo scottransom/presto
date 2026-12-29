@@ -192,6 +192,11 @@
    `fourierprops` record has 8 bytes of padding, which held whatever was in memory, so
    two identical runs could give different files.  They are now zero.  The values and
    the file format are unchanged.  New `tests/test_cand_file.py`.
+ * **`prepfold -polycos` uses the polycos of the right pulsar if the file has
+   several.**  Only the first 4 characters of the names were compared, so in a file for
+   1748-2446A and 1748-2446C the first one was always used.  Now the whole name is
+   compared (up to the 10 characters that tempo2 writes).  If no name matches, the old
+   rule still applies, with a warning.  New tests in `tests/test_polycos.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
