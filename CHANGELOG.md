@@ -59,6 +59,8 @@
    `prepsubband` calls up to a multiple of `N` reduces the number of DMs per call, but
    the calls kept their old spacing. For DM 0-500 at 1.4 GHz with `-p 8`, `16` and `40`,
    14%, 24% and 40% of the range was not searched. New `tests/test_ddplan.py`.
+ * **The script written by `DDplan.py -w` runs again with NumPy 2.** It contained
+   `np.int64(...)` without importing numpy. New `tests/test_ddplan_write.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
