@@ -1,4 +1,9 @@
 ## Development (unreleased, since v6.4.0):
+ * **`rfifind` masks now cover the last block of every interval.** When no channel was
+   zapped for the whole observation, `check_mask()` used the empty list of zapped
+   channels instead of the interval's own channels in any block that touched the next
+   interval. That includes every block ending exactly on the boundary, so with one block
+   per interval most masked channels were not masked at all. New `tests/test_mask.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
