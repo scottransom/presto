@@ -72,6 +72,10 @@
  * **`simple_zapbirds.py` accepts observations whose names start in the same way.**
    Files like `obs_DM10.00.fft` and `obs2_DM10.00.fft` given together stopped it with an
    `AssertionError`. New `tests/test_zapbirds_names.py`.
+ * **`prepdata -downsamp` no longer pads over good data when there is a gap between
+   files.** The on/off bins were not divided by the downsampling factor, as
+   `prepsubband` does, so the padding was written in the wrong place and the `.inf` file
+   listed wrong on/off bins. New `tests/test_downsamp_gap.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
