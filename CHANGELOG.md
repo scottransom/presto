@@ -69,6 +69,9 @@
    column were not converted, although an explicit `0` was. In topocentric data,
    barycentric frequencies were multiplied by (1 + v/c) instead of divided. New
    `tests/test_zapbirds_bary.py`.
+ * **`simple_zapbirds.py` accepts observations whose names start in the same way.**
+   Files like `obs_DM10.00.fft` and `obs2_DM10.00.fft` given together stopped it with an
+   `AssertionError`. New `tests/test_zapbirds_names.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
