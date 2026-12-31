@@ -596,12 +596,9 @@ benefits everything, so it goes straight to `master`:
    `pixi.toml`: `test_barycenter.py`, `test_binary_calcs.py` (rewritten from a plotting demo
    into two real checks), `test_maximize_rz.py`, the fftfit suite, and
    `test_presto_python.py`.
-   - Still to triage, item by item: the stale scripts in `tests/` (`dedisp.py`,
-     `test_max_rzw_harmonics.py`, `tests/python/`), the old f2py-era demo
-     `python/fftfit_src/test_fftfit.py` (superseded by the real fftfit tests beside it), and the
-     legacy C `.mak` test programs.
-     Convert each to a real test, keep it as a demo in `examplescripts/`, or delete it.
-2. **pytest as the single runner**, driving executables through `subprocess`.
+   - Triage of the stale scripts in `tests/`: see "A more standard test suite" below.
+2. **pytest as the single runner**, driving executables through `subprocess`. Mostly done;
+   the rest is in the same section below.
 3. **[DONE]** End-to-end tests on synthetic data generated in-test
    (`tests/test_pipeline_synthetic.py`, generator `tests/synthpulsar.py`): a 23.4567 Hz,
    10%-duty, S/N 12, DM 50 pulsar in a 64-channel 8-bit filterbank, through prepdata and
@@ -794,6 +791,47 @@ dependency (Highway), and C++ in the build for the first time.
   PRESTO's meson build or the feedstock, so it is not the plan.
 
 ## Other open items
+
+### A more standard test suite (added 2026-12-31)
+
+The tests are good, but how they are organized is not. As of v6.5.0 there are about 70
+`tests/test_*.py` files, most of them small and from the bug-fix PRs of December 2026. They
+are listed by hand in `pixi.toml`, since `tests/` also holds stale scripts that pytest must not
+collect, so a new test that is not added to the list never runs. The helpers are copied from
+file to file: about 40 files define their own `run()`, 25 their own `.inf` template, and 16
+their own `write_fil()`. The aim is that a plain `pytest` does the right thing, as in most
+Python projects. In this order, since each step makes the next one easier:
+
+1. **Clear out what is not a test.** Item by item, convert to a real test, move to
+   `examplescripts/`, or delete (each removal approved first): `tests/dedisp.py`,
+   `tests/test_max_rzw_harmonics.py`, `tests/process_example_data.sh`, `tests/python/`, the
+   old C programs and `.mak` files in `tests/`, and the f2py-era demo
+   `python/fftfit_src/test_fftfit.py` (superseded by the real fftfit tests beside it).
+2. **Shared helpers.** Put one `run()`, `.inf` writer, `write_fil()` and `.bestprof`/ACCEL
+   reader in a helper module (`synthpulsar.py` is a start), with fixtures in `conftest.py`.
+3. **Combine the small files by tool or topic**, on top of those helpers, e.g. `test_get_toas*`,
+   `test_readpar_*`, `test_ignorechan_*`, `test_rfifind_*`, `test_single_pulse_*`,
+   `test_zapbirds_*`, `test_prepfold_*`, `test_sigproc_*` and the `*_gap` tests. Maybe 20-25
+   files in the end. Only move tests in these commits, and check that the number collected and
+   passed stays the same.
+4. **Standard configuration and automatic discovery.** Add a pytest configuration (`testpaths`,
+   registered markers, strict markers) and replace the list in `pixi.toml` with `pytest`. Use
+   markers such as `slow`, `realdata` and `tempo2` instead of separate lists, with the real-data
+   tests skipped if the data are absent. Keep the `pixi run test` and `test-realdata` tasks, as
+   CI uses them.
+5. **Make `test_presto_python.py` real pytest tests.** It is one of the most important tests
+   (the SWIG wrappings), but it is a script with top-level asserts, so it stops at the first
+   failure and needs its own command. Keep every check.
+6. **Bring the shell suites into pytest**: `tests/prepfold/prepfold_tests.sh` and
+   `prepfold_multi_tests.sh`, one parametrized test per fold, writing to `tmp_path` and not
+   into the source tree.
+7. **Run in parallel** with `pytest-xdist`. The quick suite takes several minutes in one
+   process, but ~100 s when split over 5 on a desktop. The tests must not share output files,
+   and `OMP_NUM_THREADS=1` avoids oversubscribing the CPUs.
+
+Possible later: coverage reports (`pytest-cov` for the Python, `gcov` for the C) to find what
+is not tested at all, and C unit tests registered with `meson test` for routines that are hard
+to reach from Python. Update the "Tests" section of `CLAUDE.md` with each step.
 
 ### Long-term improvements to candidate sifting (added 2026-12-06)
 
