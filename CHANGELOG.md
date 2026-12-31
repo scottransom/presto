@@ -232,8 +232,11 @@
    step brings in a new power at the highest harmonic, so summing harmonics does not
    reduce the trials. Sigmas of summed candidates were too high: with `-numharm 16 -zmax
    0`, 59 of 100 noise spectra had a candidate above 2 sigma, where at most 11 are
-   expected; now 13 do. A 6-sigma candidate with 8 harmonics becomes about 5.7 sigma,
-   and candidate lists get shorter for the same `-sigma`. Jerk searches are still
+   expected; now 13 do. **Sigmas no longer compare directly with those of older
+   versions, and candidate lists get shorter for the same `-sigma`.** A 6-sigma
+   candidate becomes about 5.65 sigma with 8 harmonics and 5.5 with 16, and the old
+   default cut of `-sigma 2` is now `-sigma 1` with 8 harmonics. The number of trials is
+   no longer the one given in Andersen & Ransom (2018). Jerk searches are still
    optimistic for another reason. New `tests/test_accelsearch_sigma.py`.
  * **The period error from `prepfold` includes the p-dot error if both were searched.**
    The period is quoted for the start of the observation, but its error was the one for
@@ -252,36 +255,46 @@
  * **`rfifind` no longer uses intervals with padding as a reference for the good ones.**
    Their averages and standard deviations are zeros, so in short observations with an
    incomplete last interval strong RFI was not masked, and the padding values from the
-   `.stats` file (also in `rfifind.py`) were too low. New
+   `.stats` file (also in `rfifind.py`) were too low. They also no longer count in the
+   fraction of bad intervals (`-intfrac`) for which a whole channel is zapped. New
    `tests/test_rfifind_padding.py`.
  * **`single_pulse_search.py` no longer drops bright, wide pulses together with their
    block.** Such a pulse makes the standard deviation of its block high, so the block was
    called bad and not searched. A block is now kept if it is normal without its strongest
    pulse. New `tests/test_single_pulse_bright.py`.
- * **An empty `-ignorechan` file is an error.**  The programs looped forever while
-   looking for the first line.  New `tests/test_ignorechan_empty.py`.
- * **`prepfold -events` measures event times from the `.inf` epoch, as documented.** It
-   used to shift them so that the first event was at the epoch, without saying so or
-   changing the reported epoch. That gave a wrong absolute phase, and folds of binaries
-   with `-par` could lose the pulsations. The shift is now only applied, with a message,
-   if the first event is not within the observation (e.g. for mission elapsed times).
-   New `tests/test_prepfold_events.py`.
+ * **An empty `-ignorechan` file means that no channel is ignored.**  The programs looped
+   forever while looking for the first line.  `weights_to_ignorechan.py` now writes such
+   a file if no channel is bad; it used to crash.  New `tests/test_ignorechan_empty.py`.
+ * **`prepfold -events` reports the right epoch.**  Unless the events are MJDs or
+   `-offset` is used, their times are shifted so that the first event is at time 0, but
+   the epoch stayed the one in the `.inf` file.  So the absolute phase was wrong, and
+   folds of binaries with `-par` could lose the pulsations.  The epoch of the fold is
+   now that of the first event, and both epochs are printed.  This assumes that the
+   times are measured from the epoch in the `.inf` file, as documented; there is a
+   warning if the first event is then outside of the observation.  New
+   `tests/test_prepfold_events.py`.
  * **`rfifind` no longer lists birdies at 2, 3 and 4 times the frequency of a strong
    tone.** The harmonic sums in `search_fft()` were significant there because of the
    tone alone. A power that is significant by itself is now left out of the sums. The
    mask does not change. New `tests/test_rfifind_harmonics.py`.
- * **`get_TOAs.py` no longer gives TOAs that are half a profile bin early.**  A rotated
-   or Gaussian template has its peak in the center of the first bin, which is at phase
-   0.5/n and not 0.  So TOAs from folds with a different number of bins did not agree.
-   **New TOAs are later than those from older versions by half a bin of the fold**,
-   unless a template from a file is used with `-r`.  New `tests/test_get_toas.py`.
- * **`accelsearch` on a `.dat` file no longer whitens away accelerated signals.** The
+ * **New option `get_TOAs.py -c` (`--bincenter`)**, which corrects TOAs for the centers
+   of the profile bins.  A rotated or Gaussian template has its peak in the center of
+   the first bin, which is at phase 0.5/n and not 0, so TOAs are half a bin of the fold
+   early, and those from folds with different numbers of bins do not agree.  The default
+   does not change, so that new TOAs agree with existing ones.  We recommend the same
+   number of bins for all folds and templates.  New `tests/test_get_toas.py`.
+ * **`accelsearch` on a `.dat` file no longer whitens away accelerated signals.**  The
    running median used blocks of 6 ln(bin), about 65-90 Fourier bins, so a signal
    drifting by a similar number of bins raised the median and was divided by its own
-   power. Tones with z = 20-200 kept only 51-68% of a power of 100. The blocks now grow
-   to 500 bins by 6 Hz, as with `rednoise -endwidth 500`, which leaves 85-97%. The price
-   is more RFI candidates, as broadened mains harmonics are no longer suppressed either.
-   Searches of `.fft` files are unchanged. New `tests/test_accelsearch_dat.py`.
+   power.  Tones with z = 20-200 kept only 51-68% of a power of 100.  If there is a
+   `-zmax` or `-wmax`, the blocks now grow by 6 Hz to 5 times the largest drift (at
+   least 200 and at most 1000 bins).  Broadened mains harmonics are not suppressed
+   either, so there can be more RFI candidates.  Searches with `-zmax 0`, and of `.fft`
+   files, are unchanged.  New `tests/test_accelsearch_dat.py`.
+ * **`rednoise` and `realfft -rednoise` use longer blocks: the default `-endwidth` is now
+   500, not 100**, for the same reason, and it can be up to 5000 (was 500).  With 100, a
+   signal with z = 50-100 and a power of 200 kept only about 40% of it; with 500, 80-90%.
+   For `-zmax 200`, use `-endwidth 1000`.  See the FAQ.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
