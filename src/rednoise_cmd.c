@@ -27,7 +27,7 @@ static Cmdline cmd = {
     /* startwidthC = */ 1,
     /***** -endwidth: The final windowing size. */
     /* endwidthP = */ 1,
-    /* endwidth = */ 100,
+    /* endwidth = */ 500,
     /* endwidthC = */ 1,
     /***** -endfreq: The highest frequency where the windowing increases. */
     /* endfreqP = */ 1,
@@ -275,15 +275,15 @@ void usage(void)
     fputs("                 1 int value between 2 and 50\n", stderr);
     fputs("                 default: `6'\n", stderr);
     fputs("      -endwidth: The final windowing size.\n", stderr);
-    fputs("                 1 int value between 50 and 500\n", stderr);
-    fputs("                 default: `100'\n", stderr);
+    fputs("                 1 int value between 50 and 5000\n", stderr);
+    fputs("                 default: `500'\n", stderr);
     fputs("       -endfreq: The highest frequency where the windowing increases.\n", stderr);
     fputs("                 1 double value between 0.1 and 10\n", stderr);
     fputs("                 default: `6'\n", stderr);
     fputs("       -inplace: Deredden the input file in place, renaming it, rather than writing a second copy\n", stderr);
     fputs("           file: Input '.fft' file.\n", stderr);
     fputs("                 1 value\n", stderr);
-    fputs("  CLI code generated: 20Aug26\n", stderr);
+    fputs("  CLI code generated: 31Dec26\n", stderr);
     fputs("  ", stderr);
     exit(EXIT_FAILURE);
 }
@@ -319,7 +319,7 @@ Cmdline *parseCmdline(int argc, char **argv)
             cmd.endwidthP = 1;
             i = getIntOpt(argc, argv, i, &cmd.endwidth, 1);
             cmd.endwidthC = i - keep;
-            checkIntLower("-endwidth", &cmd.endwidth, cmd.endwidthC, 500);
+            checkIntLower("-endwidth", &cmd.endwidth, cmd.endwidthC, 5000);
             checkIntHigher("-endwidth", &cmd.endwidth, cmd.endwidthC, 50);
             continue;
         }
