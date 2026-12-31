@@ -180,7 +180,7 @@ int read_PRESTO_subbands(FILE *infiles[], int numfiles, float *subbanddata,
 
 double *read_events(FILE *infile, int bin, int days, int *numevents,
 		    double MJD0, double Ttot, double startfrac, double endfrac, 
-		    double offset);
+		    double *offset);
 /* This routine reads a set of events from the open file 'infile'.     */
 /* It returns a double precision vector of events in seconds from the  */
 /* first event.  If 'bin' is true the routine treats the data as       */

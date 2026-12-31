@@ -41,20 +41,21 @@ def run(cmd: str, cwd: Path) -> str:
     return res.stdout
 
 
-P, TOBS = 0.5, 20000.0
+P, TOBS, MJD0 = 0.5, 20000.0, 55000
 
 
-def fold(events: np.ndarray, opts: str, cwd: Path) -> tuple[float, float]:
-    """Fold event times (s or days); return the pulse phase and the pulsed strength (0-1)."""
+def fold(events: np.ndarray, opts: str, cwd: Path) -> tuple[float, float, float, str]:
+    """Fold event times; return the epoch (s after MJD0), pulse phase, strength, and output."""
     np.savetxt(cwd / "ev.events", events, fmt="%.12f")
-    (cwd / "ev.inf").write_text(INF.format(base="ev", mjd=55000, N=round(TOBS / 1e-3), dt=1e-3))
+    (cwd / "ev.inf").write_text(INF.format(base="ev", mjd=MJD0, N=round(TOBS / 1e-3), dt=1e-3))
     out = run(f"prepfold -noxwin -events -nosearch -n 32 -npart 8 {opts} -p {P} -o ev "
               "ev.events", cwd)
     txt = (cwd / re.search(r"Best profile is in +'(\S+)'", out).group(1)).read_text()
-    assert float(re.search(r"Epoch_bary.*= *(\S+)", txt).group(1)) == 55000.0
+    epoch = re.search(r"Epoch_bary.*= *(\d+)(\.\d+)", txt)
+    secs = (int(epoch.group(1)) - MJD0 + float(epoch.group(2))) * 86400
     prof = np.array([float(l.split()[1]) for l in txt.splitlines() if l and l[0] != "#"])
     z = (prof * np.exp(2j * np.pi * (np.arange(32) + 0.5) / 32)).sum() / prof.sum()
-    return (np.angle(z) / (2 * np.pi) + 0.5) % 1 - 0.5, abs(z)
+    return secs, np.angle(z) / (2 * np.pi), abs(z), out
 
 
 @pytest.fixture
@@ -64,18 +65,28 @@ def times() -> np.ndarray:
     return np.sort((rng.integers(1, int(TOBS / P) - 1, 4000) + rng.normal(0, 0.03, 4000)) * P)
 
 
-@pytest.mark.parametrize("opts, unit", [("", 1.0), ("-days", 86400.0)])
-def test_first_event_does_not_set_the_phase(tmp_path: Path, times: np.ndarray,
-                                            opts: str, unit: float) -> None:
-    """The pulse is at phase 0 at the .inf epoch, whenever the first event comes."""
-    first = 37.317  # not a multiple of P
-    events = np.r_[first, times[times > first]] / unit
-    phase, strength = fold(events, opts, tmp_path)
+FIRST = 37.317  # not a multiple of P
+
+
+@pytest.mark.parametrize("opts, unit, zero", [
+    ("", 1.0, 0.0), ("-days", 86400.0, 0.0), ("", 1.0, 86400.0 * 1000)])
+def test_epoch_is_the_first_event(tmp_path: Path, times: np.ndarray, opts: str, unit: float,
+                                  zero: float) -> None:
+    """The profile and the reported epoch agree, also for e.g. mission elapsed times."""
+    events = (np.r_[FIRST, times[times > FIRST]] + zero) / unit
+    epoch, phase, strength, out = fold(events, opts, tmp_path)
+    assert abs(epoch - (FIRST + zero)) < 1e-4
+    assert strength > 0.9
+    # The pulse is at phase 0 at the .inf epoch
+    turns = phase + epoch / P
+    assert abs(turns - round(turns)) < 0.01
+    assert "epoch of the fold" in out
+    assert ("not within the observation" in out) == (zero > 0)
+
+
+def test_explicit_offset(tmp_path: Path, times: np.ndarray) -> None:
+    """With -offset the times are measured from the .inf epoch, which does not change."""
+    epoch, phase, strength, _ = fold(times + 3e8, "-offset -3e8", tmp_path)
+    assert epoch == 0.0
     assert strength > 0.9
     assert abs(phase) < 0.01
-
-
-def test_other_zero_point(tmp_path: Path, times: np.ndarray) -> None:
-    """Times with another zero point (e.g. MET) are still measured from the first event."""
-    phase, strength = fold(times + 3e8, "", tmp_path)
-    assert strength > 0.9

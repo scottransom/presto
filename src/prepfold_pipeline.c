@@ -284,9 +284,31 @@ void identify_and_open_input(Cmdline *cmd, struct spectra_info *s, infodata *ida
                 eventtype = 1;
             else if (cmd->mjdsP)
                 eventtype = 2;
+            double offset = cmd->offset;
             events = read_events(s->files[0], cmd->doubleP, eventtype, &numevents,
                                  idata->mjd_i + idata->mjd_f, idata->N * idata->dt,
-                                 cmd->startT, cmd->endT, cmd->offset);
+                                 cmd->startT, cmd->endT, &offset);
+            if (numevents == 0) {
+                fprintf(stderr, "\nError:  no events in the part of the observation to fold.\n\n");
+                exit(1);
+            }
+            if (cmd->offset == 0.0 && offset != 0.0) {
+                /* The times are now measured from the first event, so that */
+                /* is the epoch of the fold (e.g. for the absolute phase).  */
+                double infepoch = idata->mjd_i + idata->mjd_f;
+                double first = (eventtype == 1) ? -offset : -offset / SECPERDAY;
+
+                idata->mjd_f += first;
+                idata->mjd_i += (int) floor(idata->mjd_f);
+                idata->mjd_f -= floor(idata->mjd_f);
+                printf("The epoch in the '.inf' file is        MJD %.15g\n"
+                       "The first event (epoch of the fold) is MJD %.15g  (%.15g s later)\n",
+                       infepoch, idata->mjd_i + idata->mjd_f, first * SECPERDAY);
+                if (first < 0.0 || first * SECPERDAY >= idata->N * idata->dt)
+                    printf("Warning:  the first event is not within the observation given in the '.inf'\n"
+                           "  file.  If the event times are not measured from the epoch in that file,\n"
+                           "  the epoch of the fold is wrong.  Correct the '.inf' file or use '-offset'.\n");
+            }
             if (cmd->accelcandP)
                 T = idata->N * idata->dt;
             else {
