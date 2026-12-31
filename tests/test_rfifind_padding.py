@@ -63,3 +63,14 @@ def test_padding_level(tmp_path: Path) -> None:
     run("prepdata -ncpus 1 -nobary -noclip -dm 0 -mask s_rfifind.mask -o s s.fil", tmp_path)
     dat = np.fromfile(tmp_path / "s.dat", np.float32)[:4 * PER]
     assert abs(dat.mean() / (100 * NCHAN) - 1) < 0.005
+
+
+@pytest.mark.parametrize("nint", [4, 4.5])
+def test_padding_does_not_count_for_bad_channels(tmp_path: Path, nint: float) -> None:
+    """A channel that is bad in 3 of 4 good intervals (more than 70%) is zapped completely."""
+    data = np.random.default_rng(1).normal(100, 10, (round(nint * PER), NCHAN))
+    data[:3 * PER, 10] += 40 * np.sin(2 * np.pi * 50.1 * np.arange(3 * PER) * DT)
+    write_fil(tmp_path / "s.fil", data[:, ::-1], DT)
+    run("rfifind -ncpus 1 -time 9.6 -noclip -o s s.fil", tmp_path)
+    mask = rfifind(str(tmp_path / "s_rfifind.mask"))
+    assert [int(chan) for chan in mask.mask_zap_chans] == [10]

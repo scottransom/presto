@@ -263,7 +263,8 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
     /* For a given interval, if the number of bad channels is greater than    */
     /* chantrigfrac*numchan then reject the whole interval.                   */
     /* For a given channel, if the number of bad intervals is greater than    */
-    /* inttrigfrac*numint then reject the whole channel.                      */
+    /* inttrigfrac*numgood then reject the whole channel ('numgood' does not  */
+    /* include the intervals with padding, which cannot be bad).              */
     {
         int badnum, trignum;
 
@@ -284,7 +285,7 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
         }
 
         /* Loop over the channels */
-        trignum = (int) (numint * inttrigfrac);
+        trignum = (int) (numgood * inttrigfrac);
         for (ii = 0; ii < numchan; ii++) {
             if (!(bytemask[0][ii] & USERCHAN)) {
                 badnum = 0;
