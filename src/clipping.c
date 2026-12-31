@@ -45,6 +45,43 @@ int read_onoff_paris(FILE * onofffile, long long **onbins, long long **offbins)
 
 
 /* NEW Clipping Routine (uses channel running averages) */
+#define CLIP_START_BLOCKS 5     /* Blocks at the start where we warn loudly */
+#define CLIP_MAX_REJECTED 3     /* Rejected blocks in a row before a restart */
+
+static int is_dead_block(float *zero_dm_block, int ptsperblk)
+// Return 1 if a block of the zero-DM time series does not look like
+// random noise, since most of its points are equal to the one before.
+// That happens if the receiver or backend was not (yet) working, and
+// the values are constant (e.g. zeros), possibly with a few steps.
+{
+    int ii, numsame = 0;
+
+    for (ii = 1; ii < ptsperblk; ii++)
+        numsame += (zero_dm_block[ii] == zero_dm_block[ii - 1]);
+    return numsame > 0.75 * (ptsperblk - 1);
+}
+
+
+static void dead_start_warning(void)
+// Warn (once) that the start of the data does not look like noise
+{
+    static int warned = 0;
+
+    if (warned)
+        return;
+    warned = 1;
+    fprintf(stderr,
+            "\n\n"
+            "*************************************************************************\n"
+            "WARNING!!!  The start of the raw data does not look like random noise!\n"
+            "  The first blocks are constant, or at a very different level from the\n"
+            "  data after them.  Perhaps the receiver or backend was not working yet.\n"
+            "  The averages for clipping will start when there are real data, but you\n"
+            "  should look at the data, and probably mask or skip the bad part.\n"
+            "*************************************************************************\n\n");
+}
+
+
 int clip_times(float *rawdata, int ptsperblk, int numchan, float clip_sigma,
                float *good_chan_levels)
 // Perform time-domain clipping of rawdata.  This is a 2D array with
@@ -64,10 +101,13 @@ int clip_times(float *rawdata, int ptsperblk, int numchan, float clip_sigma,
     float current_med, trigger;
     double current_avg = 0.0, current_std = 0.0;
     long long ii, jj, loffset;
-    int clipit = 0, clipped = 0;
+    static int totblocks = 0, numrejected = 0;
+    int clipit = 0, clipped = 0, dead = 0;
 
     if (firsttime) {
         chan_running_avg = gen_fvect(numchan);
+        for (ii = 0; ii < numchan; ii++)
+            chan_running_avg[ii] = 0.0;
         firsttime = 0;
         {                       // This is experimental code to zap radar-filled data
             char *envval = getenv("CLIPBINSFILE");
@@ -94,6 +134,21 @@ int clip_times(float *rawdata, int ptsperblk, int numchan, float clip_sigma,
         for (jj = 0; jj < numchan; jj++)
             zero_dm_block[ii] += *powptr++;
         ftmp[ii] = zero_dm_block[ii];
+    }
+    dead = is_dead_block(zero_dm_block, ptsperblk);
+    if (dead && totblocks < CLIP_START_BLOCKS)
+        dead_start_warning();
+    totblocks++;
+    if (dead && blocksread == 0) {
+        /* There are no real data yet, so there is nothing to clip.  The */
+        /* averages must start with the first real block.                */
+        current_point += ptsperblk;
+        for (jj = 0; jj < numchan; jj++)
+            good_chan_levels[jj] = rawdata[jj];
+        vect_free(chan_avg_temp);
+        vect_free(zero_dm_block);
+        vect_free(ftmp);
+        return 0;
     }
     avg_var(ftmp, ptsperblk, &current_avg, &current_std);
     current_std = sqrt(current_std);
@@ -127,7 +182,8 @@ int clip_times(float *rawdata, int ptsperblk, int numchan, float clip_sigma,
         //       current_avg, current_med, current_std, numgoodpts);
 
         /* Calculate the current average and stddev */
-        if (numgoodpts < 1) {
+        if (numgoodpts < 1) {   /* Keep the averages as they are */
+            dead = 1;
             current_avg = running_avg;
             current_std = running_std;
             for (jj = 0; jj < numchan; jj++)
@@ -138,6 +194,26 @@ int clip_times(float *rawdata, int ptsperblk, int numchan, float clip_sigma,
             for (jj = 0; jj < numchan; jj++)
                 chan_avg_temp[jj] /= numgoodpts;
         }
+    }
+
+    /* If most of each of the last few blocks was rejected, although they  */
+    /* look like noise, it is the averages that are wrong (e.g. since they */
+    /* are from before the receiver worked).  So start them again.         */
+    if (blocksread && !dead &&
+        fabs(current_med - running_avg) > clip_sigma * running_std)
+        numrejected++;
+    else
+        numrejected = 0;
+    if (numrejected == CLIP_MAX_REJECTED) {
+        numrejected = 0;
+        if (totblocks <= CLIP_START_BLOCKS + CLIP_MAX_REJECTED)
+            dead_start_warning();
+        else
+            fprintf(stderr,
+                    "\nWarning:  the level of the raw data changed for %d blocks (near spectrum %lld).\n"
+                    "  Restarting the averages for clipping.\n",
+                    CLIP_MAX_REJECTED, current_point);
+        blocksread = 0;
     }
 
     /* Update a pseudo running average and stdev */
