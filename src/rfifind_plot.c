@@ -14,6 +14,29 @@ static double single_power_pdf(double power, int numpowers)
     return tmp * numpowers * pow(1.0 - tmp, numpowers - 1);
 }
 
+static int copy_good_ints(float **data, unsigned char **bytemask,
+                          int numint, int numchan, float *gooddata)
+/* Copy the intervals of 'data' without padding to 'gooddata' and  */
+/* return their number.  The averages and standard deviations of   */
+/* intervals with padding are only placeholders (i.e. zeros).  If  */
+/* all the intervals have padding, copy all of them.               */
+{
+    int ii, numgood = 0;
+
+    for (ii = 0; ii < numint; ii++) {
+        if (!(bytemask[ii][0] & PADDING)) {
+            memcpy(gooddata + (long) numgood * numchan, data[ii],
+                   numchan * sizeof(float));
+            numgood++;
+        }
+    }
+    if (numgood == 0) {
+        memcpy(gooddata, data[0], (long) numint * numchan * sizeof(float));
+        numgood = numint;
+    }
+    return numgood;
+}
+
 static void plot_rfi(rfi * plotrfi, float top, int numint, int numchan,
                      float T, float lof, float hif)
 {
@@ -76,8 +99,9 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
                   rfi * rfivect, int numrfi, int rfixwin, int rfips, int xwin)
 /* Make the beautiful multi-page rfifind plots */
 {
-    int ii, jj, ct, loops = 1;
+    int ii, jj, ct, numgood, loops = 1;
     float *freqs, *chans, *times, *ints;
+    float *goodavg, *goodstd, *goodpow;
     float *avg_chan_avg, *std_chan_avg, *pow_chan_avg;
     float *avg_chan_med, *std_chan_med, *pow_chan_med;
     float *avg_chan_std, *std_chan_std, *pow_chan_std;
@@ -127,10 +151,16 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
 
     /* Calculate the statistics of the full set */
 
-    ct = numchan * numint;
-    calc_avgmedstd(dataavg[0], ct, 0.8, 1, &dataavg_avg, &dataavg_med, &dataavg_std);
-    calc_avgmedstd(datastd[0], ct, 0.8, 1, &datastd_avg, &datastd_med, &datastd_std);
-    calc_avgmedstd(datapow[0], ct, 0.5, 1, &datapow_avg, &datapow_med, &datapow_std);
+    goodavg = gen_fvect((long) numchan * numint);
+    goodstd = gen_fvect((long) numchan * numint);
+    goodpow = gen_fvect((long) numchan * numint);
+    numgood = copy_good_ints(dataavg, bytemask, numint, numchan, goodavg);
+    copy_good_ints(datastd, bytemask, numint, numchan, goodstd);
+    copy_good_ints(datapow, bytemask, numint, numchan, goodpow);
+    ct = numchan * numgood;
+    calc_avgmedstd(goodavg, ct, 0.8, 1, &dataavg_avg, &dataavg_med, &dataavg_std);
+    calc_avgmedstd(goodstd, ct, 0.8, 1, &datastd_avg, &datastd_med, &datastd_std);
+    calc_avgmedstd(goodpow, ct, 0.5, 1, &datapow_avg, &datapow_med, &datapow_std);
     avg_reject = timesigma * dataavg_std;
     std_reject = timesigma * datastd_std;
     pow_reject = power_for_sigma(freqsigma, 1, ptsperint / 2);
@@ -146,11 +176,11 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
                        pow_int_avg + ii, pow_int_med + ii, pow_int_std + ii);
     }
     for (ii = 0; ii < numchan; ii++) {
-        calc_avgmedstd(dataavg[0] + ii, numint, 0.8, numchan,
+        calc_avgmedstd(goodavg + ii, numgood, 0.8, numchan,
                        avg_chan_avg + ii, avg_chan_med + ii, avg_chan_std + ii);
-        calc_avgmedstd(datastd[0] + ii, numint, 0.8, numchan,
+        calc_avgmedstd(goodstd + ii, numgood, 0.8, numchan,
                        std_chan_avg + ii, std_chan_med + ii, std_chan_std + ii);
-        calc_avgmedstd(datapow[0] + ii, numint, 0.5, numchan,
+        calc_avgmedstd(goodpow + ii, numgood, 0.5, numchan,
                        pow_chan_avg + ii, pow_chan_med + ii, pow_chan_std + ii);
         /*
            fprintf(stderr, "%12.7g  %12.7g  %12.7g    %12.7g  %12.7g  %12.7g    %12.7g  %12.7g  %12.7g    \n", 
@@ -159,6 +189,10 @@ void rfifind_plot(int numchan, int numint, int ptsperint,
            pow_chan_avg[ii], pow_chan_med[ii], pow_chan_std[ii]);
          */
     }
+
+    vect_free(goodavg);
+    vect_free(goodstd);
+    vect_free(goodpow);
 
     /* Generate the byte mask */
 
