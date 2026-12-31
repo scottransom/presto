@@ -124,6 +124,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_cand_file.py \
   tests/test_single_pulse_blocks.py \
   tests/test_get_toas_bins.py \
+  tests/test_jerk_errors.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
