@@ -78,6 +78,8 @@ usage:  get_TOAs.py [options which must include -t or -g] pfd_file
   [-o seconds, --offset=seconds]     : Add the offset in seconds to any TOAs
   [-e, --event]                      : The .pfd file was made with events
   [-r, --norotate]                   : Do not rotate the template for FFTFIT
+  [-c, --bincenter]                  : Correct TOAs for the centers of the profile
+                                       bins (makes them half a bin later).  See below.
   [-A code, --fftfit=code]           : FFTFIT algorithm: "classic" (default) or
                                        "aarchiba" (handles near-sinusoidal profiles)
   [-2, --tempo2]                     : Write Tempo2 format TOAs
@@ -117,6 +119,14 @@ usage:  get_TOAs.py [options which must include -t or -g] pfd_file
   folding parameters (or the polycos) rather than the best-fit ones.
   (The DM used to combine subbands is still the best DM, or "-d".)
 
+  With a rotated ("-t" without "-r") or Gaussian template, the TOAs are
+  half a bin of the fold early, since the center of the first profile bin
+  is at phase 0.5/nbins and not at 0.  That is a constant offset if all
+  your folds have the same number of bins, which is what we recommend (and
+  the same number in the template).  "-c" corrects it, so that TOAs from
+  folds with different numbers of bins agree.  Do not mix TOAs made with
+  and without "-c" in one timing solution (without fitting for a jump).
+
   If you specify the "-f" flag, an additional line of output is
   displayed for each TOA that shows the "b +/- berr" and "SNR +/-
   SNRerr" params from FFTFIT.
@@ -128,11 +138,12 @@ if __name__ == "__main__":
     try:
         opts, args = getopt.getopt(
             sys.argv[1:],
-            "herfp2us:n:d:g:t:o:k:i:A:",
+            "herfcp2us:n:d:g:t:o:k:i:A:",
             [
                 "help",
                 "event",
                 "norotate",
+                "bincenter",
                 "FFTFITouts",
                 "phase",
                 "tempo2",
@@ -162,6 +173,7 @@ if __name__ == "__main__":
     gaussfitfile = None
     templatefilenm = None
     rotate_prof = True
+    bincenter = False
     numsubbands = 1
     numtoas = 1
     otherouts = 0
@@ -184,6 +196,8 @@ if __name__ == "__main__":
             t2format = True
         if o in ("-r", "--norotate"):
             rotate_prof = False
+        if o in ("-c", "--bincenter"):
+            bincenter = True
         if o in ("-2", "--tempo2"):
             t2format = True
         if o in ("-u", "--unadjusted"):
@@ -330,7 +344,11 @@ if __name__ == "__main__":
             # The first bins of the fold and of the template are centered on
             # different phases if they do not have the same number of bins
             template_offset = 0.5 / fold_pfd.proflen - 0.5 / len(template)
-    else:
+    # A rotated or Gaussian template peaks at index 0, i.e. in the center of
+    # the first bin of the fold, which is at phase 0.5/n and not at phase 0
+    if bincenter and (rotate_prof or templatefilenm is None):
+        template_offset += 0.5 / fold_pfd.proflen
+    if templatefilenm is None:
         if gaussfitfile:
             template = psr_utils.read_gaussfitfile(gaussfitfile, fold_pfd.proflen)
         else:
@@ -482,10 +500,6 @@ if __name__ == "__main__":
                     )
                     # tau and tau_err are the predicted phase of the pulse arrival
                     tau, tau_err = shift / len(prof), eshift / len(prof)
-                    # A rotated or Gaussian template peaks at index 0, i.e. in the
-                    # center of the first bin of the fold, which is at phase 0.5/n
-                    if rotate_prof or templatefilenm is None:
-                        tau += 0.5 / fold_pfd.proflen
                     # Note: "error" flags are shift = 0.0 and eshift = 999.0
 
                     # If that failed, use a time-domain correlation

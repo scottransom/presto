@@ -1,4 +1,4 @@
-"""TOAs from get_TOAs.py must not depend on the number of bins in the fold."""
+"""TOAs from get_TOAs.py -c must not depend on the number of bins in the fold."""
 
 from __future__ import annotations
 
@@ -70,5 +70,15 @@ def pulse_offset(cwd: Path, n: int, opts: str) -> float:
                                   "-t h{n}_500.00ms_Cand.pfd.bestprof -r"])
 def test_toa_is_at_the_peak(folds: Path, n: int, opts: str) -> None:
     """The reference point is the pulse peak (or, for -t -r, phase 0, which is the same)."""
-    offset = pulse_offset(folds, n, opts.format(n=n))
+    offset = pulse_offset(folds, n, "-c " + opts.format(n=n))
     assert abs(offset) < 1e-4  # half a bin is 0.016 and 0.002
+
+
+@pytest.mark.parametrize("n", [32, 256])
+@pytest.mark.parametrize("opts, early", [
+    ("-g 0.05", True), ("-t h{n}_500.00ms_Cand.pfd.bestprof", True),
+    ("-t h{n}_500.00ms_Cand.pfd.bestprof -r", False)])
+def test_default_is_half_a_bin_early(folds: Path, n: int, opts: str, early: bool) -> None:
+    """Without -c the TOAs stay as they always were, to agree with existing ones."""
+    offset = pulse_offset(folds, n, opts.format(n=n))
+    assert abs(offset + early * 0.5 / n) < 1e-4
