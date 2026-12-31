@@ -35,6 +35,7 @@ int main(int argc, char *argv[])
     flags.samples = cmd->samplesP;
     flags.showfold = cmd->showfoldP;
     flags.nosearch = 1;
+    flags.pdsearch = 0;         /* Not known:  see prepfold_plot() */
 
     /*
      *   Read the raw prepfoldinfo structure

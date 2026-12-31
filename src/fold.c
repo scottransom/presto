@@ -127,7 +127,7 @@ static void add_to_prof_sample(double *prof, double *buffer, int N,
 
 void fold_errors(double *prof, int proflen, double dt, double N,
                  double datavar, double p, double pd, double pdd,
-                 double *perr, double *pderr, double *pdderr)
+                 double *perr, double *pderr, double *pdderr, int pdsearch)
 /* Calculate estimates for the errors in period p-dot and    */
 /* p-dotdot using Middleditch's error formula.  The routine  */
 /* calculates the errors for each Fourier harmonic present   */
@@ -146,6 +146,7 @@ void fold_errors(double *prof, int proflen, double dt, double N,
 /*      'perr' is the returned period standard deviation     */
 /*      'pderr' is the returned p-dot standard deviation     */
 /*      'pdderr' is the returned p-dotdot standard deviation */
+/*      'pdsearch' is 1 if p-dot was searched too            */
 {
     int ii, gotone = 0;
     double T, pwr, norm, sigpow = 2.7, r2, r4, z2, sr2, sz2, errvar = 0.0;
@@ -254,7 +255,14 @@ void fold_errors(double *prof, int proflen, double dt, double N,
 
     /* Convert the standard deviations to periods */
 
-    *perr = T * rerr / r2;
+    /* 'rerr' is the error of the frequency in the middle of the data, */
+    /* but 'p' is for the start:  r_start = r_mid - z / 2.  If p-dot   */
+    /* was searched as well, its error adds to that of the period.     */
+
+    if (pdsearch)
+        *perr = T * sqrt(sr2 + 0.25 * sz2) / r2;
+    else
+        *perr = T * rerr / r2;
     *pderr = sqrt(4.0 * z2 * sr2 / (r4 * r2) + sz2 / r4);
     *pdderr = sqrt((werr * werr * r4 + 16 * z2 * sz2 * r2 +
                     4.0 * dtmp * dtmp * sr2) / (r4 * r4 * T * T));

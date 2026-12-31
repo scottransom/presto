@@ -29,6 +29,7 @@ typedef struct s_Cmdline Cmdline;
 typedef struct plotflags {
   int events;
   int nosearch;
+  int pdsearch;
   int justprofs;
   int scaleparts;
   int allgrey;

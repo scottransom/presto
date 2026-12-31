@@ -322,6 +322,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
     double N = 0.0, T, dofeff;
     double parttime, bestp, bestpd, bestpdd;
     double perr, pderr, pdderr;
+    int pdsearch;
     double pfold, pdfold, pddfold = 0.0;
     float ftmp, *ftmparr1, chifact, dt_per_bin;
     foldstats currentstats, beststats;
@@ -619,14 +620,17 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 
     /* Calculate the errors in the pulsation quantities */
 
+    /* A .pfd file does not say if p-dot was searched, but it must */
+    /* have been if the best p-dot is not the one that was folded. */
+    pdsearch = flags->pdsearch || bestipd != (search->numpdots - 1) / 2;
     if (search->tepoch != 0.0 || (search->tepoch == 0.0 && search->bary.p1 == 0.0))
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->topo.p1, search->topo.p2,
-                    search->topo.p3, &perr, &pderr, &pdderr);
+                    search->topo.p3, &perr, &pderr, &pdderr, pdsearch);
     else
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->bary.p1, search->bary.p2,
-                    search->bary.p3, &perr, &pderr, &pdderr);
+                    search->bary.p3, &perr, &pderr, &pdderr, pdsearch);
     vect_free(dbestprof);
 
     write_bestprof(search, &beststats, bestprof, N, perr, pderr, pdderr, dofeff);

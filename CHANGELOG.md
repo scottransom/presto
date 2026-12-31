@@ -235,6 +235,12 @@
    expected; now 13 do. A 6-sigma candidate with 8 harmonics becomes about 5.7 sigma,
    and candidate lists get shorter for the same `-sigma`. Jerk searches are still
    optimistic for another reason. New `tests/test_accelsearch_sigma.py`.
+ * **The period error from `prepfold` includes the p-dot error if both were searched.**
+   The period is quoted for the start of the observation, but its error was the one for
+   the middle, at a fixed p-dot.  With a p-dot search the quoted period errors are now
+   about 4 times larger.  Those of folds with a fixed p-dot (`-nopdsearch`, `-nosearch`,
+   `-timing`) do not change.  `fold_errors()` has a new argument.  New
+   `tests/test_prepfold_errors.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
