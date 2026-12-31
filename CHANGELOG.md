@@ -222,6 +222,11 @@
    `FFT 'w'` in its table of optimized harmonics.  In simulations the true values were
    off by 2.1-2.2 times the quoted errors (rms); now by about 1.2.  z, and searches
    without `-wmax`, are unchanged.  New `tests/test_jerk_errors.py`.
+ * **`z2n()` (and `compute_Z2N()` in Python) now return Z^2_n, not half of it.**  The
+   factor 2 of the definition was missing, so in noise the mean was n instead of the 2n
+   of a chi^2 distribution with 2n degrees of freedom, and significances computed from
+   it were too low.  Scripts that multiplied the result by 2 themselves must stop doing
+   so.  Nothing else in PRESTO calls it.  New `tests/test_z2n.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
