@@ -125,7 +125,11 @@ def obs(tmp_path_factory) -> dict:
         run(["realfft", f"{base(dm)}.dat"], d)
         run(["rednoise", f"{base(dm)}.fft"], d)
         run(
-            ["accelsearch", "-zmax", f"{ZMAX}", "-numharm", "8", f"{base(dm)}_red.fft"],
+            # The default -sigma 2 loses Ter5N at DM 240, and sifting needs two DMs.  With 8
+            # harmonics, -sigma 1 is the power cut that -sigma 2 was before v6.5.0, when the
+            # number of trials was divided by the number of harmonics.
+            ["accelsearch", "-zmax", f"{ZMAX}", "-numharm", "8", "-sigma", "1",
+             f"{base(dm)}_red.fft"],
             d,
         )
     run(["single_pulse_search.py", "-b", *[f"{base(dm)}.dat" for dm in DMS]], d)
