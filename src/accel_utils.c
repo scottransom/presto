@@ -1835,12 +1835,30 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
         obs->numbins = filelen / 2;
         printf("done.\n");
 
-        /* De-redden it.  Above 6 Hz use blocks of 500 bins, like "rednoise   */
-        /* -endwidth 500".  With shorter blocks, an accelerated signal that  */
-        /* drifts over most of a block raises the median and is divided by   */
-        /* its own power.                                                    */
+        /* De-redden it.  A signal that drifts over a good part of a median  */
+        /* block raises the median, and so is divided by its own power.  The */
+        /* blocks should therefore be several times longer than the largest  */
+        /* drift, which is zmax bins, plus wmax/8 bins for a jerk search.    */
+        /* Without accelerations, let the blocks grow logarithmically all    */
+        /* the way to Nyquist, as this code always has (they stay < 100).    */
         printf("Removing red-noise...");
-        deredden(obs->fft, obs->numbins, 6, 500, 6.0, idata->dt * filelen);
+        {
+            int maxblock = 200;
+            double endfreq = 0.5 / idata->dt;
+
+            if (cmd->zmax > 0 || cmd->wmaxP) {
+                double drift = cmd->zmax + (cmd->wmaxP ? cmd->wmax / 8.0 : 0.0);
+
+                maxblock = (int) (5.0 * drift);
+                if (maxblock < 200)
+                    maxblock = 200;
+                if (maxblock > 1000)
+                    maxblock = 1000;
+                endfreq = 6.0;
+            }
+            deredden(obs->fft, obs->numbins, 6, maxblock, endfreq,
+                     idata->dt * filelen);
+        }
         printf("done.\n\n");
     }
 

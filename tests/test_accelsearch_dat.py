@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 INF = """ Data file name without suffix          =  {base}
  Telescope used                         =  GBT
@@ -46,10 +47,11 @@ def run(cmd: str, cwd: Path) -> str:
     return res.stdout
 
 
-def test_dat_whitening_keeps_accelerated_power(tmp_path: Path) -> None:
-    """Tones with z = 0-200 keep most of their power when accelsearch reads the .dat."""
+@pytest.mark.parametrize("zmax", [50, 200])
+def test_dat_whitening_keeps_accelerated_power(tmp_path: Path, zmax: int) -> None:
+    """Tones with z up to zmax keep most of their power when accelsearch reads the .dat."""
     N, dt = 2**20, 128e-6
-    zs = [0, 40, 80, 120, 200]
+    zs = [0, 40, 80, 120, 200] if zmax == 200 else [0, 10, 20, 35, 50]
     rs = [50000 * (i + 1) for i in range(len(zs))]  # mean Fourier bins, far apart
     rng, u = np.random.default_rng(1), np.arange(N) / N
     x = rng.standard_normal(N)
@@ -59,10 +61,10 @@ def test_dat_whitening_keeps_accelerated_power(tmp_path: Path) -> None:
     ideal = [abs(np.sum(x * np.exp(-1j * p))) ** 2 / N for p in phases]
     (100 + 20 * x).astype(np.float32).tofile(tmp_path / "t.dat")
     (tmp_path / "t.inf").write_text(INF.format(base="t", mjd=58000, N=N, dt=dt))
-    run("accelsearch -ncpus 1 -numharm 1 -zmax 200 -sigma 2 -noharmremove t.dat", tmp_path)
+    run(f"accelsearch -ncpus 1 -numharm 1 -zmax {zmax} -sigma 2 -noharmremove t.dat", tmp_path)
 
     found = []  # (r, summed power) from the first table
-    for line in (tmp_path / "t_ACCEL_200").read_text().splitlines():
+    for line in (tmp_path / f"t_ACCEL_{zmax}").read_text().splitlines():
         cols = line.split()
         if not cols and found:
             break
