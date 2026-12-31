@@ -34,6 +34,8 @@ def build_chanline(weights):
             if lastbad == ii-1:
                 outstr += str(ii-1)+',' if outstr[-1]==':' else ','
         ii += 1
+    if not outstr:  # No bad channels
+        return outstr
     if outstr[-1]==':':
         outstr += str(N-1)
     
@@ -70,8 +72,11 @@ if __name__=="__main__":
     print(chanline)
 
     # Convert it to a paz command
-    pazline = build_pazline(chanline)
-    print("\n"+pazline)
+    if chanline:
+        pazline = build_pazline(chanline)
+        print("\n"+pazline)
+    else:
+        print("There are no channels to ignore.")
 
     # if output file name provided store the channel list to a file
     if len(sys.argv) == 3:

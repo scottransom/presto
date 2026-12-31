@@ -1,4 +1,4 @@
-"""An empty -ignorechan file must give an error, not a program that never ends."""
+"""An empty -ignorechan file means that no channel is ignored."""
 
 from __future__ import annotations
 
@@ -27,10 +27,26 @@ def write_fil(path: Path, data: np.ndarray, dt: float) -> None:
 @pytest.mark.parametrize("tool", ["prepdata -nobary -dm 0", "rfifind -blocks 1",
                                   "prepsubband -nobary -lodm 0 -numdms 1 -nsub 16"])
 def test_empty_file(tmp_path: Path, tool: str) -> None:
-    """The program stops with a message that names the file."""
-    write_fil(tmp_path / "x.fil", np.full((9600, 16), 100), 1e-3)
+    """The output is the same as without the option (it used to run forever)."""
+    write_fil(tmp_path / "x.fil", np.random.default_rng(1).normal(100, 5, (9600, 16)), 1e-3)
     (tmp_path / "none.txt").write_text("")
-    cmd = f"{tool} -ncpus 1 -ignorechan none.txt -o out x.fil"
-    res = subprocess.run(cmd.split(), cwd=tmp_path, capture_output=True, text=True, timeout=20)
-    assert res.returncode == 1
-    assert "'none.txt'" in res.stderr and "empty" in res.stderr
+    results = []
+    for opts in ("", "-ignorechan none.txt"):
+        cmd = f"{tool} -ncpus 1 {opts} -o out x.fil"
+        res = subprocess.run(cmd.split(), cwd=tmp_path, capture_output=True, text=True, timeout=20)
+        assert res.returncode == 0, res.stderr
+        outfile = next(p for p in sorted(tmp_path.glob("out*")) if p.suffix in (".dat", ".stats"))
+        results.append(np.fromfile(outfile, np.float32))
+        outfile.unlink()
+    np.testing.assert_allclose(results[0], results[1], rtol=1e-5)
+
+
+@pytest.mark.parametrize("bad, wanted", [([], ""), ([0], "0"), ([3, 4, 5, 9], "3:5,9")])
+def test_weights_to_ignorechan(tmp_path: Path, bad: list[int], wanted: str) -> None:
+    """weights_to_ignorechan.py writes an empty file if no channel is bad."""
+    lines = [f"{chan} {0 if chan in bad else 1}" for chan in range(10)]
+    (tmp_path / "x.weights").write_text("\n".join(lines) + "\n")
+    res = subprocess.run("weights_to_ignorechan.py x.weights x.txt".split(), cwd=tmp_path,
+                         capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+    assert (tmp_path / "x.txt").read_text() == wanted
