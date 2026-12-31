@@ -131,6 +131,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_prepfold_search.py \
   tests/test_rfifind_padding.py \
   tests/test_single_pulse_bright.py \
+  tests/test_ignorechan_empty.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [

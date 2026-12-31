@@ -258,6 +258,8 @@
    block.** Such a pulse makes the standard deviation of its block high, so the block was
    called bad and not searched. A block is now kept if it is normal without its strongest
    pulse. New `tests/test_single_pulse_bright.py`.
+ * **An empty `-ignorechan` file is an error.**  The programs looped forever while
+   looking for the first line.  New `tests/test_ignorechan_empty.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
