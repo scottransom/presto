@@ -270,6 +270,11 @@
    tone.** The harmonic sums in `search_fft()` were significant there because of the
    tone alone. A power that is significant by itself is now left out of the sums. The
    mask does not change. New `tests/test_rfifind_harmonics.py`.
+ * **`get_TOAs.py` no longer gives TOAs that are half a profile bin early.**  A rotated
+   or Gaussian template has its peak in the center of the first bin, which is at phase
+   0.5/n and not 0.  So TOAs from folds with a different number of bins did not agree.
+   **New TOAs are later than those from older versions by half a bin of the fold**,
+   unless a template from a file is used with `-r`.  New `tests/test_get_toas.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
