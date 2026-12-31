@@ -141,7 +141,7 @@ typedef enum {
 typedef struct FFTCAND {
   int nsum;   /* Number of harmonics summed */
   double p;   /* Summed normalized power */
-  double r;   /* Frequency of lowest harmonic */
+  double r;   /* Frequency of highest harmonic summed */
   double sig; /* Significance of the candidate taking N into account */
 } fftcand;
 

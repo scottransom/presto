@@ -266,6 +266,10 @@
    with `-par` could lose the pulsations. The shift is now only applied, with a message,
    if the first event is not within the observation (e.g. for mission elapsed times).
    New `tests/test_prepfold_events.py`.
+ * **`rfifind` no longer lists birdies at 2, 3 and 4 times the frequency of a strong
+   tone.** The harmonic sums in `search_fft()` were significant there because of the
+   tone alone. A power that is significant by itself is now left out of the sums. The
+   mask does not change. New `tests/test_rfifind_harmonics.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
