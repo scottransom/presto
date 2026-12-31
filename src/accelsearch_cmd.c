@@ -45,7 +45,7 @@ static Cmdline cmd = {
     /* wmaxC = */ 0,
     /***** -sigma: Cutoff sigma for choosing candidates */
     /* sigmaP = */ 1,
-    /* sigma = */ 2.0,
+    /* sigma = */ 1.5,
     /* sigmaC = */ 1,
     /***** -rlo: The lowest Fourier frequency (of the highest harmonic!) to search */
     /* rloP = */ 0,
@@ -609,7 +609,7 @@ void usage(void)
     fputs("                   1 int value between 0 and 4000\n", stderr);
     fputs("           -sigma: Cutoff sigma for choosing candidates\n", stderr);
     fputs("                   1 float value between 1.0 and 30.0\n", stderr);
-    fputs("                   default: `2.0'\n", stderr);
+    fputs("                   default: `1.5'\n", stderr);
     fputs("             -rlo: The lowest Fourier frequency (of the highest harmonic!) to search\n", stderr);
     fputs("                   1 double value between 0.0 and oo\n", stderr);
     fputs("             -rhi: The highest Fourier frequency (of the highest harmonic!) to search\n", stderr);
@@ -635,7 +635,7 @@ void usage(void)
     fputs("    -noharmremove: Do not remove harmonically related candidates (never removed for numharm = 1)\n", stderr);
     fputs("           infile: Input file name(s) of the floating point .fft or .[s]dat file(s).  '.inf' file(s) of the same name must also exist\n", stderr);
     fputs("                   0...16384 values\n", stderr);
-    fputs("  CLI code generated: 17Nov26\n", stderr);
+    fputs("  CLI code generated: 31Dec26\n", stderr);
     fputs("  ", stderr);
     exit(EXIT_FAILURE);
 }

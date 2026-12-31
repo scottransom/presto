@@ -22,7 +22,7 @@ Int -zmax    zmax       {The max (+ and -) Fourier freq deriv to search} \
 Int -wmax    wmax       {The max (+ and -) Fourier freq double derivs to search} \
 	-r 0 4000
 Float -sigma sigma      {Cutoff sigma for choosing candidates}\
-	-r 1.0 30.0 -d 2.0
+	-r 1.0 30.0 -d 1.5
 Double -rlo     rlo     {The lowest Fourier frequency (of the highest harmonic!) to search} \
 	-r 0.0 oo
 Double -rhi     rhi     {The highest Fourier frequency (of the highest harmonic!) to search} \

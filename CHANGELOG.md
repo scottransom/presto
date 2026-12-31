@@ -1,4 +1,11 @@
 ## Development (unreleased, since v6.4.0):
+ * **Raw data that start with dead data are clipped correctly, with a big warning.**  If
+   the first blocks were constant (e.g. zeros, because the backend was not working yet),
+   the running averages for clipping started from zeros or uninitialized memory.  Then up
+   to ~30 blocks of good data after them were replaced, sometimes by garbage.  The
+   averages now start with the first block that looks like noise.  They also start again
+   if most of 3 blocks in a row is rejected, i.e. if the level of the data changed.  New
+   `tests/test_clipping.py`.
  * **`orbellipsefit.py` fits the ellipse accurately.**  It fitted a parabola directly in
    the pulse period, which differs by only ~1e-4 between observations, and lost most of
    its precision: the orbit was a few percent off even for perfect data, and depended on
@@ -234,8 +241,9 @@
    0`, 59 of 100 noise spectra had a candidate above 2 sigma, where at most 11 are
    expected; now 13 do. **Sigmas no longer compare directly with those of older
    versions, and candidate lists get shorter for the same `-sigma`.** A 6-sigma
-   candidate becomes about 5.65 sigma with 8 harmonics and 5.5 with 16, and the old
-   default cut of `-sigma 2` is now `-sigma 1` with 8 harmonics. The number of trials is
+   candidate becomes about 5.65 sigma with 8 harmonics and 5.5 with 16. **The default
+   `-sigma` is now 1.5, not 2,** to make up for part of that (with 8 harmonics, the old
+   `-sigma 2` is equivalent to 1 now). The number of trials is
    no longer the one given in Andersen & Ransom (2018). Jerk searches are still
    optimistic for another reason. New `tests/test_accelsearch_sigma.py`.
  * **The period error from `prepfold` includes the p-dot error if both were searched.**

@@ -659,7 +659,7 @@ freedom, respectively).
 ### **How do I change the candidate threshold in `accelsearch`? And how is it defined?**
 
 If you simply run `accelsearch` you will see all of the default options. One of
-those is `-sigma`, with a default value of 2. That number is the equivalent
+those is `-sigma`, with a default value of 1.5. That number is the equivalent
 gaussian significance of a candidate, using the initial median-block
 normalization (or normalization via number of photons if using `-photon`), and
 including the number of independent trials searched for that time series.
@@ -669,9 +669,10 @@ Given that that is already quite low, you probably don't want to go much below
 
 Before v6.5.0, the number of trials was divided by the number of harmonics summed,
 which made the sigmas too high. So the same candidate now has a lower sigma (5.65
-instead of 6 for 8 harmonics, for example), and `-sigma 2` cuts off more. To get
-about as many candidates from an 8-harmonic search as you did before, use
-`-sigma 1`.
+instead of 6 for 8 harmonics, for example), and the same `-sigma` cuts off more.
+That is why the default went from 2 to 1.5. For an 8-harmonic search, the old
+`-sigma 2` is equivalent to `-sigma 1` now, so use that if you want all of the
+candidates that you had before.
 
 -----------------
 
