@@ -14,7 +14,7 @@ Int 	-startwidth startwidth 	{The initial windowing size.} \
 		        -r 2 50 -d 6
 
 Int     -endwidth endwidth  {The final windowing size.} \
-			-r 50 500 -d 100
+			-r 50 5000 -d 500
 
 Double  -endfreq endfreq  {The highest frequency where the windowing increases.} \
 			-r 0.1 10 -d 6
@@ -44,7 +44,12 @@ bins near DC up to
 bins by
 .B -endfreq
 Hz -- since red noise falls off steeply at low frequencies but
-flattens out at higher ones.  Running rednoise before
+flattens out at higher ones.  An accelerated signal that drifts over a
+good part of a window raises the median and so loses power itself, so
+.B -endwidth
+should be several times larger than the
+.B -zmax
+of the search.  Running rednoise before
 .BR accelsearch (1)
 (or
 .BR zapbirds (1))

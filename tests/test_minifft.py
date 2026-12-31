@@ -77,7 +77,10 @@ class FFTCand(ctypes.Structure):
 
 
 def test_search_fft_sums() -> None:
-    """search_fft() (rfifind) adds the powers at 1/n, 2/n, ..., n/n of the bin it returns."""
+    """search_fft() (rfifind) adds the powers at 1/n, 2/n, ..., n/n of the bin it returns.
+
+    Powers that are significant by themselves count as noise (1.0) in the sums.
+    """
     lib = ctypes.CDLL(_presto.__file__)
     lib.search_fft.argtypes = [
         c_void_p, c_int, c_int, c_int, c_int, c_int, c_int, c_float, c_float,
@@ -86,23 +89,28 @@ def test_search_fft_sums() -> None:
     n, numharm, interpolate = 1024, 4, 1
     rng = np.random.default_rng(15)
     amps = (rng.normal(size=n + 1) + 1j * rng.normal(size=n + 1)) / np.sqrt(2)
-    amps[200 * np.arange(1, 5)] = 4.0
+    amps[200 * np.arange(1, 5)] = 3.0  # not significant by themselves
+    amps[333] = 10.0  # a strong tone
     amps = amps.astype(np.complex64)
     pows = np.abs(amps) ** 2
     pows[0] = 1.0
     ncand, avg, var, top = c_int(0), c_float(), c_float(), c_float()
     cands = lib.search_fft(amps.ctypes.data, n, 5, n, numharm, 1, interpolate, 1.0, 2.0,
                            byref(ncand), byref(avg), byref(var), byref(top))
+    sumpows = pows.copy()
+    sumpows[[round(c.r) for c in cands[: ncand.value] if c.nsum == 1]] = 1.0
     seen = set()
     for cand in cands[: ncand.value]:
+        if cand.nsum == 1:
+            continue
         highest = round(cand.r)
         bins = [(highest * k + cand.nsum // 2) // cand.nsum for k in range(1, cand.nsum + 1)]
-        assert abs(cand.p - pows[bins].sum()) < 1e-3 * cand.p, (
+        assert abs(cand.p - sumpows[bins].sum()) < 1e-3 * cand.p, (
             f"{cand.nsum} harmonics up to bin {highest}: {cand.p:.2f}, "
-            f"not {pows[bins].sum():.2f}")
+            f"not {sumpows[bins].sum():.2f}")
         seen.add(cand.nsum)
     assert {2, 3, 4} <= seen
-    assert (cands[0].nsum, cands[0].r) == (4, 800.0)
+    assert [(c.nsum, c.r) for c in cands[:2]] == [(1, 333.0), (4, 800.0)]
 
 
 def test_search_bin_orbital_period(tmp_path: Path) -> None:

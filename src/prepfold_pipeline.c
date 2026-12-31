@@ -284,9 +284,31 @@ void identify_and_open_input(Cmdline *cmd, struct spectra_info *s, infodata *ida
                 eventtype = 1;
             else if (cmd->mjdsP)
                 eventtype = 2;
+            double offset = cmd->offset;
             events = read_events(s->files[0], cmd->doubleP, eventtype, &numevents,
                                  idata->mjd_i + idata->mjd_f, idata->N * idata->dt,
-                                 cmd->startT, cmd->endT, cmd->offset);
+                                 cmd->startT, cmd->endT, &offset);
+            if (numevents == 0) {
+                fprintf(stderr, "\nError:  no events in the part of the observation to fold.\n\n");
+                exit(1);
+            }
+            if (cmd->offset == 0.0 && offset != 0.0) {
+                /* The times are now measured from the first event, so that */
+                /* is the epoch of the fold (e.g. for the absolute phase).  */
+                double infepoch = idata->mjd_i + idata->mjd_f;
+                double first = (eventtype == 1) ? -offset : -offset / SECPERDAY;
+
+                idata->mjd_f += first;
+                idata->mjd_i += (int) floor(idata->mjd_f);
+                idata->mjd_f -= floor(idata->mjd_f);
+                printf("The epoch in the '.inf' file is        MJD %.15g\n"
+                       "The first event (epoch of the fold) is MJD %.15g  (%.15g s later)\n",
+                       infepoch, idata->mjd_i + idata->mjd_f, first * SECPERDAY);
+                if (first < 0.0 || first * SECPERDAY >= idata->N * idata->dt)
+                    printf("Warning:  the first event is not within the observation given in the '.inf'\n"
+                           "  file.  If the event times are not measured from the epoch in that file,\n"
+                           "  the epoch of the fold is wrong.  Correct the '.inf' file or use '-offset'.\n");
+            }
             if (cmd->accelcandP)
                 T = idata->N * idata->dt;
             else {
@@ -1930,6 +1952,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                 0;
             double lodm = 0.0, ddm = 0.0;
             double *delays, *pd_delays, *pdd_delays, *ddprofs = search->rawfolds;
+            double *midtimes;
             foldstats *ddstats = search->stats;
 
             if (cmd->searchpddP)
@@ -1937,6 +1960,15 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
             delays = gen_dvect(fc->npart);
             pd_delays = gen_dvect(fc->npart);
             pdd_delays = gen_dvect(fc->npart);
+
+            /* The profile of a part is for the middle of that part.  Using */
+            /* the start instead only shifts the phase for an offset in f,  */
+            /* but for one in f-dot it gives a drift, i.e. a wrong period.  */
+
+            midtimes = gen_dvect(fc->npart);
+            dtmp = (fc->npart > 1) ? 0.5 * parttimes[1] : 0.0;
+            for (ii = 0; ii < fc->npart; ii++)
+                midtimes[ii] = parttimes[ii] + dtmp;
 
             if (fc->nsub > 1) {        /* This is only for doing DM searches */
                 ddprofs = gen_dvect(fc->npart * search->proflen);
@@ -2039,7 +2071,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                     for (ii = 0; ii < fc->npart; ii++)
                         pdd_delays[ii] = cmd->searchpddP ?
                             fdotdot2phasedelay(fdotdots[ipdd],
-                                               parttimes[ii]) * search->proflen : 0.0;
+                                               midtimes[ii]) * search->proflen : 0.0;
 
                     for (ipd = 0; ipd < numtrials; ipd++) {     /* Loop over the pds */
                         if (!cmd->nopdsearchP)
@@ -2050,7 +2082,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
                         for (ii = 0; ii < fc->npart; ii++)
                             pd_delays[ii] = pdd_delays[ii] +
                                 fdot2phasedelay(fdots[ipd],
-                                                parttimes[ii]) * search->proflen;
+                                                midtimes[ii]) * search->proflen;
 
                         for (ip = 0; ip < numtrials; ip++) {    /* Loop over the ps */
                             if (!cmd->nopsearchP)
@@ -2125,6 +2157,7 @@ void optimize_candidate(Cmdline *cmd, infodata *idata, foldcand *fc,
             vect_free(delays);
             vect_free(pd_delays);
             vect_free(pdd_delays);
+            vect_free(midtimes);
             if (fc->nsub > 1) {
                 vect_free(ddprofs);
                 free(ddstats);
@@ -2153,6 +2186,12 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
     char *outfilenm = fc->outfilenm;
     /* Write and plot the results and cleanup */
 
+    if (cmd->nosearchP)
+        pflags->numderivs = 0;
+    else if (cmd->searchpddP)
+        pflags->numderivs = 2;
+    else
+        pflags->numderivs = !cmd->nopdsearchP;
     {
         double perr, pderr, pdderr;
         char out[100];
@@ -2175,7 +2214,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->bary.p1, search->bary.p2,
-                            search->bary.p3, &perr, &pderr, &pdderr);
+                            search->bary.p3, &perr, &pderr, &pdderr,
+                            pflags->numderivs);
 
                 nice_output_2(out, search->bary.p1, perr, 0);
                 printf("Best period        (s)  =  %s\n", out);
@@ -2192,7 +2232,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->topo.p1, search->topo.p2,
-                            search->topo.p3, &perr, &pderr, &pdderr);
+                            search->topo.p3, &perr, &pderr, &pdderr,
+                            pflags->numderivs);
 
                 nice_output_2(out, search->topo.p1, perr, 0);
                 printf("Best period        (s)  =  %s\n", out);
@@ -2235,7 +2276,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->bary.p1, search->bary.p2,
-                            search->bary.p3, &perr, &pderr, &pdderr);
+                            search->bary.p3, &perr, &pderr, &pdderr,
+                            pflags->numderivs);
 
                 nice_output_2(out, search->bary.p1, perr, 0);
                 printf("Best barycentric period        (s)  =  %s\n", out);
@@ -2268,7 +2310,8 @@ void write_results_and_plot(Cmdline *cmd, infodata *idata, foldcand *fc,
 
                 fold_errors(bestprof, search->proflen, search->dt, N,
                             beststats->data_var, search->topo.p1, search->topo.p2,
-                            search->topo.p3, &perr, &pderr, &pdderr);
+                            search->topo.p3, &perr, &pderr, &pdderr,
+                            pflags->numderivs);
 
                 nice_output_2(out, search->topo.p1, perr, 0);
                 printf("Best topocentric period        (s)  =  %s\n", out);

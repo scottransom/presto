@@ -496,7 +496,10 @@ FFTW 8.5 s, `search_ffdotpows` 6.9 s, `add_ffdotpows` 5.6 s, `subharm_fderivs_vo
    - **The multi-trial sigma is optimistic for noise**, in both modes: the noise
      spectra above gave 0.10–0.13 candidates above sigma 3 per search, ~20x the
      (harmonic stages) x Q(3) that an exact `numindep` would give. The effective number
-     of independent trials is probably underestimated. Worth a look some day.
+     of independent trials is probably underestimated. Partly fixed for v6.5.0 (#243): it
+     is no longer divided by the number of harmonics summed. The true number probably
+     also depends on the harmonic content of the signal, and jerk searches are still
+     optimistic.
    - **Candidate merging is insertion-order dependent.** `insert_new_accelcand` keeps the
      higher-sigma of two hits within 15 bins, so in a crowded region which hit survives
      depends on arrival order, which depends on the blocking. Example: Ter5 DM 238.50,

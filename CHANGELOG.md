@@ -207,6 +207,94 @@
    1748-2446A and 1748-2446C the first one was always used.  Now the whole name is
    compared (up to the 10 characters that tempo2 writes).  If no name matches, the old
    rule still applies, with a warning.  New tests in `tests/test_polycos.py`.
+ * **`single_pulse_search.py` no longer calls normal blocks bad in short time series.**
+   The scatter of the block standard deviations was taken without the three highest normal
+   blocks, and could be near zero when few blocks were left. It now includes them and is
+   never below the scatter of pure noise. New `tests/test_single_pulse_blocks.py`.
+ * **`get_TOAs.py -t -r` works with a template that has another number of bins.**  The
+   first bins of the fold and the template are then centered on different phases, so the
+   TOAs were off by half the difference of the bin widths.  New
+   `tests/test_get_toas_bins.py`.
+ * **Jerk searches quote larger errors for the frequency and for w.**  `calc_props()`
+   gives the error of each parameter with the others known, but r and w are strongly
+   correlated (coefficient -0.84), so fitting both makes their errors 1.83 times
+   larger.  `accelsearch -wmax` now applies that factor to the errors of `FFT 'r'` and
+   `FFT 'w'` in its table of optimized harmonics.  In simulations the true values were
+   off by 2.1-2.2 times the quoted errors (rms); now by about 1.2.  z, and searches
+   without `-wmax`, are unchanged.  New `tests/test_jerk_errors.py`.
+ * **`z2n()` (and `compute_Z2N()` in Python) now return Z^2_n, not half of it.**  The
+   factor 2 of the definition was missing, so in noise the mean was n instead of the 2n
+   of a chi^2 distribution with 2n degrees of freedom, and significances computed from
+   it were too low.  Scripts that multiplied the result by 2 themselves must stop doing
+   so.  Nothing else in PRESTO calls it.  New `tests/test_z2n.py`.
+ * **`accelsearch` no longer divides the number of independent trials by the number of
+   harmonics summed.** The fundamental is searched in steps of 1/numharm bins, and each
+   step brings in a new power at the highest harmonic, so summing harmonics does not
+   reduce the trials. Sigmas of summed candidates were too high: with `-numharm 16 -zmax
+   0`, 59 of 100 noise spectra had a candidate above 2 sigma, where at most 11 are
+   expected; now 13 do. **Sigmas no longer compare directly with those of older
+   versions, and candidate lists get shorter for the same `-sigma`.** A 6-sigma
+   candidate becomes about 5.65 sigma with 8 harmonics and 5.5 with 16, and the old
+   default cut of `-sigma 2` is now `-sigma 1` with 8 harmonics. The number of trials is
+   no longer the one given in Andersen & Ransom (2018). Jerk searches are still
+   optimistic for another reason. New `tests/test_accelsearch_sigma.py`.
+ * **The period error from `prepfold` includes the p-dot error if both were searched.**
+   The period is quoted for the start of the observation, but its error was the one for
+   the middle, at a fixed p-dot.  With a p-dot search the quoted period errors are now
+   about 4 times larger.  With `-searchpdd` the errors of p, p-dot, and p-dotdot are
+   about 10, 6, and 1.8 times larger than before.  Those of folds with a fixed p-dot
+   (`-nopdsearch`, `-nosearch`, `-timing`) do not change.  `fold_errors()` has a new
+   argument.  New `tests/test_prepfold_errors.py`.
+ * **The `prepfold` search no longer shifts the period when it changes p-dot.**  The
+   f-dot delay of each sub-integration was calculated for its start, but its profile
+   belongs to its middle.  The search made up for that with a frequency offset of (drift
+   in turns) / `npart` over the observation.  The f-dot and f-dotdot delays are now for
+   the middle, also in `show_pfd` and in the `pfd` class.  Folds without a search do not
+   change.  New `tests/test_prepfold_search.py`; two references in
+   `tests/prepfold/goodfolds` were regenerated.
+ * **`rfifind` no longer uses intervals with padding as a reference for the good ones.**
+   Their averages and standard deviations are zeros, so in short observations with an
+   incomplete last interval strong RFI was not masked, and the padding values from the
+   `.stats` file (also in `rfifind.py`) were too low. They also no longer count in the
+   fraction of bad intervals (`-intfrac`) for which a whole channel is zapped. New
+   `tests/test_rfifind_padding.py`.
+ * **`single_pulse_search.py` no longer drops bright, wide pulses together with their
+   block.** Such a pulse makes the standard deviation of its block high, so the block was
+   called bad and not searched. A block is now kept if it is normal without its strongest
+   pulse. New `tests/test_single_pulse_bright.py`.
+ * **An empty `-ignorechan` file means that no channel is ignored.**  The programs looped
+   forever while looking for the first line.  `weights_to_ignorechan.py` now writes such
+   a file if no channel is bad; it used to crash.  New `tests/test_ignorechan_empty.py`.
+ * **`prepfold -events` reports the right epoch.**  Unless the events are MJDs or
+   `-offset` is used, their times are shifted so that the first event is at time 0, but
+   the epoch stayed the one in the `.inf` file.  So the absolute phase was wrong, and
+   folds of binaries with `-par` could lose the pulsations.  The epoch of the fold is
+   now that of the first event, and both epochs are printed.  This assumes that the
+   times are measured from the epoch in the `.inf` file, as documented; there is a
+   warning if the first event is then outside of the observation.  New
+   `tests/test_prepfold_events.py`.
+ * **`rfifind` no longer lists birdies at 2, 3 and 4 times the frequency of a strong
+   tone.** The harmonic sums in `search_fft()` were significant there because of the
+   tone alone. A power that is significant by itself is now left out of the sums. The
+   mask does not change. New `tests/test_rfifind_harmonics.py`.
+ * **New option `get_TOAs.py -c` (`--bincenter`)**, which corrects TOAs for the centers
+   of the profile bins.  A rotated or Gaussian template has its peak in the center of
+   the first bin, which is at phase 0.5/n and not 0, so TOAs are half a bin of the fold
+   early, and those from folds with different numbers of bins do not agree.  The default
+   does not change, so that new TOAs agree with existing ones.  We recommend the same
+   number of bins for all folds and templates.  New `tests/test_get_toas.py`.
+ * **`accelsearch` on a `.dat` file no longer whitens away accelerated signals.**  The
+   running median used blocks of 6 ln(bin), about 65-90 Fourier bins, so a signal
+   drifting by a similar number of bins raised the median and was divided by its own
+   power.  Tones with z = 20-200 kept only 51-68% of a power of 100.  If there is a
+   `-zmax` or `-wmax`, the blocks now grow by 6 Hz to 5 times the largest drift (at
+   least 200 and at most 1000 bins).  Broadened mains harmonics are not suppressed
+   either, so there can be more RFI candidates.  Searches with `-zmax 0`, and of `.fft`
+   files, are unchanged.  New `tests/test_accelsearch_dat.py`.
+ * **`rednoise` and `realfft -rednoise` use longer blocks: the default `-endwidth` is now
+   500, not 100**, for the same reason, and it can be up to 5000 (was 500).  With 100, a
+   signal with z = 50-100 and a power of 200 kept only about 40% of it; with 500, 80-90%.
+   For `-zmax 200`, use `-endwidth 1000`.  See the FAQ.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse

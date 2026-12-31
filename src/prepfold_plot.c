@@ -320,8 +320,9 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 {
     int ii, jj, profindex = 0, loops = 1, ct, bestidm = 0, bestip = 0, bestipd = 0;
     double N = 0.0, T, dofeff;
-    double parttime, bestp, bestpd, bestpdd;
+    double parttime, bestp, bestpd, bestpdd, *midtimes;
     double perr, pderr, pdderr;
+    int numderivs, pddsearched = 0;
     double pfold, pdfold, pddfold = 0.0;
     float ftmp, *ftmparr1, chifact, dt_per_bin;
     foldstats currentstats, beststats;
@@ -429,6 +430,11 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
     T = N * search->dt;
     parttime = search->stats[0].numdata * search->dt;
     parttimes = gen_freqs(search->npart + 1, 0.0, parttime);
+    /* The f-dot and f-dotdot delays are for the middle of each part, */
+    /* as in optimize_candidate().                                    */
+    midtimes = gen_dvect(search->npart);
+    for (ii = 0; ii < search->npart; ii++)
+        midtimes[ii] = parttimes[ii] + 0.5 * parttime;
 
     {                           /* Generate the data we need for the plots */
         double df, dfd, dfdd = 0.0;
@@ -449,7 +455,11 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
         if (bestpdd != 0.0)     /* bestpdd=0.0 only if there was no searching over pdd */
             dfdd = switch_pfdotdot(pfold, pdfold, bestpdd) - search->fold.p3;
         for (ii = 0; ii < search->npart; ii++)
-            pdd_delays[ii] = fdotdot2phasedelay(dfdd, parttimes[ii]);
+            pdd_delays[ii] = fdotdot2phasedelay(dfdd, midtimes[ii]);
+        /* The smallest step of a search is pdstep bins over the observation. */
+        /* Anything less comes from the conversions between f and p.          */
+        pddsearched = fabs(fdotdot2phasedelay(dfdd, T)) * search->proflen >
+            0.5 * search->pdstep;
 
         {                       /* Correct for and fold the best profile */
             double *tmp_profs, gmin = 1e100, gmax = -1e100;
@@ -474,7 +484,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 
             /* Compute the delays for the best profile */
             for (ii = 0; ii < search->npart; ii++)
-                delays[ii] = (pdd_delays[ii] + fdot2phasedelay(dfd, parttimes[ii]) +
+                delays[ii] = (pdd_delays[ii] + fdot2phasedelay(dfd, midtimes[ii]) +
                               df * parttimes[ii]) * search->proflen;
 
             /* Create the best profile */
@@ -508,7 +518,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
                 dfd = switch_pfdot(pfold, search->pdots[ipd]) - search->fold.p2;
                 for (ii = 0; ii < search->npart; ii++)
                     pd_delays[ii] =
-                        pdd_delays[ii] + fdot2phasedelay(dfd, parttimes[ii]);
+                        pdd_delays[ii] + fdot2phasedelay(dfd, midtimes[ii]);
 
                 for (ip = 0; ip < search->numperiods; ip++) {   /* Loop over the ps */
                     df = 1.0 / search->periods[ip] - search->fold.p1;
@@ -548,7 +558,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 
             /* Compute the delays for the best profile */
             for (ii = 0; ii < search->npart; ii++)
-                delays[ii] = (pdd_delays[ii] + fdot2phasedelay(dfd, parttimes[ii]) +
+                delays[ii] = (pdd_delays[ii] + fdot2phasedelay(dfd, midtimes[ii]) +
                               df * parttimes[ii]) * search->proflen;
 
             /* De-disperse and fold */
@@ -619,14 +629,21 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 
     /* Calculate the errors in the pulsation quantities */
 
+    /* A .pfd file does not say which derivatives were searched, but */
+    /* they must have been if the best is not the one that was folded. */
+    numderivs = flags->numderivs;
+    if (numderivs < 1 && bestipd != (search->numpdots - 1) / 2)
+        numderivs = 1;
+    if (numderivs < 2 && pddsearched)
+        numderivs = 2;
     if (search->tepoch != 0.0 || (search->tepoch == 0.0 && search->bary.p1 == 0.0))
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->topo.p1, search->topo.p2,
-                    search->topo.p3, &perr, &pderr, &pdderr);
+                    search->topo.p3, &perr, &pderr, &pdderr, numderivs);
     else
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->bary.p1, search->bary.p2,
-                    search->bary.p3, &perr, &pderr, &pdderr);
+                    search->bary.p3, &perr, &pderr, &pdderr, numderivs);
     vect_free(dbestprof);
 
     write_bestprof(search, &beststats, bestprof, N, perr, pderr, pdderr, dofeff);
@@ -1338,6 +1355,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
     vect_free(bestprof);
     vect_free(timeprofs);
     vect_free(parttimes);
+    vect_free(midtimes);
     vect_free(timechi);
     vect_free(periodchi);
     vect_free(pdotchi);

@@ -164,7 +164,7 @@ int read_PRESTO_subbands(FILE * infiles[], int numfiles, float *subbanddata,
 
 double *read_events(FILE * infile, int bin, int days, int *numevents,
                     double MJD0, double Ttot, double startfrac, double endfrac,
-                    double offset)
+                    double *offset)
 /* This routine reads a set of events from the open file 'infile'.     */
 /* It returns a double precision vector of events in seconds from the  */
 /* first event.  If 'bin' is true the routine treats the data as       */
@@ -175,7 +175,9 @@ double *read_events(FILE * infile, int bin, int days, int *numevents,
 /* event is placed in 'firstevent'.  MJD0 is the time to use for the   */
 /* reference time.  Ttot is the duration of the observation. 'start'   */
 /* and 'end' are define the fraction of the observation that we are    */
-/* interested in.  'offset' is a time offset to apply to the events.   */
+/* interested in.  'offset' is a time offset to apply to the events,   */
+/* in their units.  If it is 0 (and the events are not MJDs), it is    */
+/* set to minus the time of the first event.                           */
 {
     int N = 0, nn = 0, goodN = 0;
     double *ts, *goodts, dtmp, lotime, hitime;
@@ -222,22 +224,23 @@ double *read_events(FILE * infile, int bin, int days, int *numevents,
     qsort(ts, N, sizeof(double), compare_doubles);
 
     /* If there is no offset specified and the data are non-MJD */
-    /* days or seconds, then set the offset to be the first event */
+    /* days or seconds, then set the offset to be the first event. */
+    /* The caller must add that time to the epoch.                 */
 
-    if (offset == 0.0 && days < 2)
-        offset = -ts[0];
+    if (*offset == 0.0 && days < 2 && N > 0)
+        *offset = -ts[0];
 
     /* Convert all the events to MJD */
 
     if (days == 0) {            /* Events are in seconds since MJD0 */
         for (nn = 0; nn < N; nn++)
-            ts[nn] = MJD0 + (ts[nn] + offset) / SECPERDAY;
+            ts[nn] = MJD0 + (ts[nn] + *offset) / SECPERDAY;
     } else if (days == 1) {     /* Events are in days since MJD0 */
         for (nn = 0; nn < N; nn++)
-            ts[nn] = MJD0 + (ts[nn] + offset);
-    } else if (days == 2 && offset != 0.0) {    /* Events are in MJD with an offset */
+            ts[nn] = MJD0 + (ts[nn] + *offset);
+    } else if (days == 2 && *offset != 0.0) {    /* Events are in MJD with an offset */
         for (nn = 0; nn < N; nn++)
-            ts[nn] += offset;
+            ts[nn] += *offset;
     }
 
     /* Count how many events are within our range and only keep them */

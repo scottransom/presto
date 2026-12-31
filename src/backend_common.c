@@ -1043,6 +1043,7 @@ int *get_ignorechans(char *ignorechans_str, int minchan, int maxchan,
 // Parse an ignorechans string (or file it was from) and return it as
 // a vector of length num_ignorechans.  If the channel string came
 // from a file, return the channel string in the file in filestr.
+// An empty file means that there are no channels to ignore.
 {
     int ii;
     char *parsestr, *sptr;
@@ -1052,6 +1053,12 @@ int *get_ignorechans(char *ignorechans_str, int minchan, int maxchan,
     if ((file = fopen(ignorechans_str, "r")) != NULL) {
         // If so, see how big it is in bytes
         filelen = chkfilelen(file, 1);
+        if (filelen == 0) {     // No channels to ignore
+            fclose(file);
+            *filestr = (char *) calloc(1, 1);
+            *num_ignorechans = 0;
+            return NULL;
+        }
         // if not too big, assume that this is a string to parse
         if (filelen < 100000L) {
             *filestr = (char *) malloc(filelen+1);

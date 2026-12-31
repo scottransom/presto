@@ -108,7 +108,7 @@ class rfifind(object):
         Return a 'good' bandpass, averaging over the non-zapped intervals.
 
         The bandpass is the average of the average bandpasses, excluding the
-        intervals recommended for zapping in the mask.
+        intervals recommended for zapping in the mask and those with padding.
 
         Parameters
         ----------
@@ -123,7 +123,9 @@ class rfifind(object):
         """
         ints = np.arange(self.nint)
         badints = self.mask_zap_ints
-        goodints = set(ints) - set(badints)
+        # rfifind writes only zeros for the intervals that contain padding
+        padints = np.flatnonzero(~self.avg_stats.any(axis=1))
+        goodints = set(ints) - set(badints) - set(padints)
         goodints = np.asarray(list(goodints))
         self.goodints = goodints
         if not len(goodints):
@@ -191,13 +193,16 @@ class rfifind(object):
         None
         """
         # NOTE: Casting to 64/32-bit floats are done to mimick 'mask.c'.
-        num = int(np.round(self.nint * frac_to_keep))
-        start = (self.nint - num) // 2
+        # The intervals with padding (i.e. only zeros) are not used.
+        avg_stats = self.avg_stats[self.avg_stats.any(axis=1)].astype("float64")
+        nint = len(avg_stats)
+        num = int(np.round(nint * frac_to_keep))
+        start = (nint - num) // 2
         self.padvals = np.zeros(self.nchan, dtype="float32")
         for ichan in range(self.nchan):
-            isort = np.argsort(self.avg_stats[:, ichan])
+            isort = np.argsort(avg_stats[:, ichan])
             self.padvals[ichan] = np.mean(
-                self.avg_stats.astype("float64")[isort, ichan][start : start + num]
+                avg_stats[isort, ichan][start : start + num]
             )
 
     def get_pow_zap_chans(self, pow_threshold: float = 100.0) -> np.ndarray:

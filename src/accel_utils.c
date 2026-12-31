@@ -898,6 +898,13 @@ void output_harmonics(GSList *list, accelobs *obs, infodata *idata)
                 calc_props(cand->derivs[jj], cand->hirs[jj],
                            cand->hizs[jj], cand->hiws[jj], &props);
             }
+            if (obs->numw) {
+                /* calc_props() gives the error of each parameter when the    */
+                /* others are known.  But r and w are correlated (coefficient */
+                /* -sqrt(0.7)), so fitting both increases their errors.       */
+                props.rerr *= sqrt(10.0 / 3.0);
+                props.werr *= sqrt(10.0 / 3.0);
+            }
             calc_rzwerrs(&props, obs->T, &errs);
             if (strncmp(idata->telescope, "None", 4) != 0) {
                 comp_psr_to_cand(&props, idata, notes, 0);
@@ -1828,11 +1835,30 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
         obs->numbins = filelen / 2;
         printf("done.\n");
 
-        /* De-redden it.  Let the median window grow logarithmically all */
-        /* the way to Nyquist, as this code always has.                   */
+        /* De-redden it.  A signal that drifts over a good part of a median  */
+        /* block raises the median, and so is divided by its own power.  The */
+        /* blocks should therefore be several times longer than the largest  */
+        /* drift, which is zmax bins, plus wmax/8 bins for a jerk search.    */
+        /* Without accelerations, let the blocks grow logarithmically all    */
+        /* the way to Nyquist, as this code always has (they stay < 100).    */
         printf("Removing red-noise...");
-        deredden(obs->fft, obs->numbins, 6, 200, 0.5 / idata->dt,
-                 idata->dt * filelen);
+        {
+            int maxblock = 200;
+            double endfreq = 0.5 / idata->dt;
+
+            if (cmd->zmax > 0 || cmd->wmaxP) {
+                double drift = cmd->zmax + (cmd->wmaxP ? cmd->wmax / 8.0 : 0.0);
+
+                maxblock = (int) (5.0 * drift);
+                if (maxblock < 200)
+                    maxblock = 200;
+                if (maxblock > 1000)
+                    maxblock = 1000;
+                endfreq = 6.0;
+            }
+            deredden(obs->fft, obs->numbins, 6, maxblock, endfreq,
+                     idata->dt * filelen);
+        }
         printf("done.\n\n");
     }
 
@@ -2024,20 +2050,23 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
     obs->sigma = cmd->sigma;
     obs->powcut = (float *) malloc(obs->numharmstages * sizeof(float));
     obs->numindep = (long long *) malloc(obs->numharmstages * sizeof(long long));
+    /* The number of independent trials does not go down with the number of */
+    /* harmonics summed:  the fundamental is searched in steps of 1/numharm  */
+    /* bins, and each step brings in a new power at the highest harmonic.    */
     for (ii = 0; ii < obs->numharmstages; ii++) {
         if (obs->numz == 1 && obs->numw == 0)
-            obs->numindep[ii] = (obs->rhi - obs->rlo) / index_to_twon(ii);
+            obs->numindep[ii] = (obs->rhi - obs->rlo);
         else if (obs->numz > 1 && obs->numw == 0)
             /* The numz+1 takes care of the small amount of  */
             /* search we get above zmax and below zmin.      */
             obs->numindep[ii] = (obs->rhi - obs->rlo) * (obs->numz + 1) *
-                (obs->dz / 6.95) / index_to_twon(ii);
+                (obs->dz / 6.95);
         else
             /* The numw+1 takes care of the small amount of  */
             /* search we get above wmax and below wmin.      */
             obs->numindep[ii] = (obs->rhi - obs->rlo) *
                 (obs->numz + 1) * (obs->dz / 6.95) *
-                (obs->numw + 1) * (obs->dw / 44.2) / index_to_twon(ii);
+                (obs->numw + 1) * (obs->dw / 44.2);
         obs->powcut[ii] = power_for_sigma(obs->sigma,
                                           index_to_twon(ii), obs->numindep[ii]);
     }

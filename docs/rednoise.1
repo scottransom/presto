@@ -8,7 +8,7 @@
 .\" Remove a pair to hand-edit that section instead.
 .\"
 .\" cligPart TITLE
-.TH "rednoise" 1 "20Aug26" "pyCLIG-manuals" "Programmer's Manual"
+.TH "rednoise" 1 "31Dec26" "pyCLIG-manuals" "Programmer's Manual"
 .\" cligPart TITLE end
 
 .\" cligPart NAME
@@ -37,9 +37,9 @@ Default: `6'
 .IP -endwidth
 The final windowing size.,
 .br
-1 Int value between 50 and 500.
+1 Int value between 50 and 5000.
 .br
-Default: `100'
+Default: `500'
 .IP -endfreq
 The highest frequency where the windowing increases.,
 .br
@@ -72,7 +72,12 @@ bins near DC up to
 bins by
 .B -endfreq
 Hz -- since red noise falls off steeply at low frequencies but
-flattens out at higher ones.  Running rednoise before
+flattens out at higher ones.  An accelerated signal that drifts over a
+good part of a window raises the median and so loses power itself, so
+.B -endwidth
+should be several times larger than the
+.B -zmax
+of the search.  Running rednoise before
 .BR accelsearch (1)
 (or
 .BR zapbirds (1))

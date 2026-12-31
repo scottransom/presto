@@ -141,7 +141,7 @@ typedef enum {
 typedef struct FFTCAND {
   int nsum;   /* Number of harmonics summed */
   double p;   /* Summed normalized power */
-  double r;   /* Frequency of lowest harmonic */
+  double r;   /* Frequency of highest harmonic summed */
   double sig; /* Significance of the candidate taking N into account */
 } fftcand;
 
@@ -1185,7 +1185,7 @@ double DOF_corr(double dt_per_bin);
 
 void fold_errors(double *prof, int proflen, double dt, double N, 
 		 double datavar, double p, double pd, double pdd, 
-		 double *perr, double *pderr, double *pdderr);
+		 double *perr, double *pderr, double *pdderr, int numderivs);
 /* Calculate estimates for the errors in period p-dot and   */
 /* p-dotdot using Middleditch's error formula.  The routine */
 /* calculates the errors for each Fourier harmonic present  */
@@ -1204,6 +1204,8 @@ void fold_errors(double *prof, int proflen, double dt, double N,
 /*      'perr' is the returned period error                 */
 /*      'pderr' is the returned p-dot error                 */
 /*      'pdderr' is the returned p-dotdot error             */
+/*      'numderivs' is the number of derivatives that were  */
+/*         searched too: 0, 1 (p-dot), or 2 (and p-dotdot) */
 
 double foldfile(FILE *datafile, double dt, double tlo, 
 		double *prof, int numprof, double startphs, 

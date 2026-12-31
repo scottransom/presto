@@ -153,6 +153,17 @@ fftcand *search_fft(fcomplex *fft, int numfft, int lobin, int hibin,
     /* If needed, sum and search the harmonics */
 
     if (numharmsum > 1) {
+        /* A power that is significant by itself is already a candidate.  It */
+        /* would also make the sums at 2, 3, ... times its frequency         */
+        /* significant, even with nothing there.  So use the average noise   */
+        /* level instead of it, and only find harmonics that are not         */
+        /* significant individually.                                         */
+        const double maxpow = power_for_sigma(sigmacutoff, 1, hibin - lobin);
+
+        for (ii = 0; ii < numtosearch; ii++)
+            if (fullpows[ii] > maxpow)
+                fullpows[ii] = 1.0;
+
         for (ii = 2; ii <= numharmsum; ii++) {
             offset = ii / 2;
             if (dynamic)

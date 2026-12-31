@@ -181,7 +181,7 @@ int determine_padvals(char *maskfilenm, mask * obsmask, float *padvals)
 // the stats file, return 0 if the padding was set to zeros.
 {
     FILE *statsfile;
-    int ii, numchan, numint, ptsperint, lobin, numbetween;
+    int ii, jj, numgood = 0, numchan, numint, ptsperint, lobin, numbetween;
     float **dataavg, tmp1, tmp2;
     char *statsfilenm, *root, *suffix;
 
@@ -209,9 +209,23 @@ int determine_padvals(char *maskfilenm, mask * obsmask, float *padvals)
             chkfread(dataavg[0], sizeof(float), numchan * numint, statsfile);
             /* These are the averages */
             chkfread(dataavg[0], sizeof(float), numchan * numint, statsfile);
+            /* Keep only the good intervals.  Those with padding are all zeros. */
+            for (ii = 0; ii < numint; ii++) {
+                for (jj = 0; jj < numchan; jj++)
+                    if (dataavg[ii][jj] != 0.0)
+                        break;
+                if (jj < numchan) {
+                    if (numgood < ii)
+                        memcpy(dataavg[numgood], dataavg[ii],
+                               numchan * sizeof(float));
+                    numgood++;
+                }
+            }
+            if (numgood == 0)
+                numgood = numint;
             /* Set the padding values equal to the mid-80% channel averages */
             for (ii = 0; ii < numchan; ii++)
-                calc_avgmedstd(dataavg[0] + ii, numint, 0.8, numchan,
+                calc_avgmedstd(dataavg[0] + ii, numgood, 0.8, numchan,
                                padvals + ii, &tmp1, &tmp2);
             printf
                 ("...succeded.  Set the padding values equal to the mid-80%% channel averages.\n");
