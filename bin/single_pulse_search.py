@@ -431,9 +431,11 @@ def main():
             locut = (sort_stds[1:numblocks//2+1] -
                      sort_stds[:numblocks//2]).argmax() + 1
             hicut = (sort_stds[numblocks//2+1:] -
-                     sort_stds[numblocks//2:-1]).argmax() + numblocks//2 - 2
+                     sort_stds[numblocks//2:-1]).argmax() + numblocks//2 + 1
             std_stds = np.std(sort_stds[locut:hicut])
             median_stds = sort_stds[(locut+hicut)//2]
+            # The stds of blocks of pure noise already scatter by this much
+            std_stds = max(std_stds, median_stds / np.sqrt(2.0*detrendlen))
             print("    pseudo-median block standard deviation = %.2f" % (median_stds))
             # Blocks with (essentially) no variance hold padding or data
             # dropouts (e.g. masked or zeroed intervals), which de-trend to

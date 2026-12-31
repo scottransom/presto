@@ -207,6 +207,10 @@
    1748-2446A and 1748-2446C the first one was always used.  Now the whole name is
    compared (up to the 10 characters that tempo2 writes).  If no name matches, the old
    rule still applies, with a warning.  New tests in `tests/test_polycos.py`.
+ * **`single_pulse_search.py` no longer calls normal blocks bad in short time series.**
+   The scatter of the block standard deviations was taken without the three highest normal
+   blocks, and could be near zero when few blocks were left. It now includes them and is
+   never below the scatter of pure noise. New `tests/test_single_pulse_blocks.py`.
  * **The out-of-core real FFTs now get the phase of bin N/4 right.**  `realfft -disk`
    (used automatically above 1e9 points) followed the Numerical Recipes convention, so
    bin N/4 came out as the complex conjugate of the correct value, and the inverse
