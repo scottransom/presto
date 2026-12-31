@@ -972,20 +972,25 @@ especially really bright ones. It helps if your stepsize in the P/Pdot plane is
 very fine (use the `-fine` option, for instance, and use more bins in the pulse
 profile).
 
-The period is quoted for the start of the observation, where it is correlated
-with p-dot. So if you search both, the period error includes the contribution
-from the p-dot error, and it is about 4 times larger than for a fold where p-dot
-is fixed (`-nopdsearch`). If you also search p-dotdot (`-searchpdd`), the period
-error is about 10 times larger, and the p-dot error about 6 times larger, than
-if the higher derivatives were known.
+**The errors are larger since v6.5.0 if you searched p-dot** (which `prepfold` does
+by default). The period and its derivatives are quoted for the start of the
+observation, where their errors are correlated. Older versions ignored that, and
+so the errors were too small. Compared to those versions:
+
+| Searched | Period error | P-dot error | P-dotdot error |
+|---|---|---|---|
+| Period only (`-nopdsearch`) | same | same | same |
+| Period and p-dot (the default) | 4x larger | same | same |
+| Also p-dotdot (`-searchpdd`) | 10x larger | 6x larger | 1.8x larger |
+
+The errors for folds without a search (`-nosearch` or `-timing`) did not change.
 
 De-reddening the time series data also helps as that makes the noise more like
 gaussian white noise (which the error derivations assumed).
 
-Bottom line: they are likely underestimated by between 20-100% for real data,
-although very recently (June 2021) I pushed up a commit related to the
-correlation of `prepfold`'s profile bins that likely fixes most of this issue.
-I'm planning to test it with fake data in the future.
+Bottom line: they are likely still underestimated by between 20-100% for real
+data. In simulations with a sinusoidal signal in white noise, the real scatter of
+all three parameters was 1.3-1.5 times the quoted errors.
 
 -----------------
 

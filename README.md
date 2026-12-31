@@ -8,6 +8,20 @@ PRESTO is a large suite of pulsar search and analysis software developed primari
 
 **PRESTO has discovered well over 1500 pulsars, including ~500 recycled and/or binary pulsars!**
 
+## Version 6.5.0:
+ * **A bug-fix release**: many bugs, most of them minor and rarely hit, are fixed, thanks
+   mostly to GitHub user iWhyDuck. See the [CHANGELOG](CHANGELOG.md) for all of them.
+ * **`accelsearch` sigmas are lower for candidates with summed harmonics**, since the
+   number of independent trials was underestimated, so don't compare them directly with
+   those from older versions. The default `-sigma` is now 1.5 (was 2).
+ * **`rednoise` and `realfft -rednoise` use `-endwidth 500` by default** (was 100), which
+   keeps much more of the power of accelerated signals.
+ * **`prepfold` quotes larger, more realistic errors** for P, P-dot, and P-dotdot if more
+   than one of them was searched. The period errors are usually about 4 times larger.
+ * **`rfifind` masks are now fully applied.** Some bad blocks used to be left in the data.
+ * Fixes for barycentering when the line-of-sight velocity changes sign, for some SIGPROC
+   files, for folds of binaries without polycos, and for raw data that start with dead data.
+
 ## Version 6.4.0:
  * **New `-flatten` option** for `prepdata`, `prepsubband`, `mpiprepsubband`, `prepfold`
    and `prepfold_multi`: it divides each raw channel by its standard deviation (after

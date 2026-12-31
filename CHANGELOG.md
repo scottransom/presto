@@ -1,4 +1,12 @@
-## Development (unreleased, since v6.4.0):
+## Development (unreleased, since v6.5.0):
+
+## Version 6.5.0:
+ * **A bug-fix release**, with many fixes from GitHub user iWhyDuck.  Most of the bugs are
+   minor and rarely hit.  The changes that most users will notice are the lower sigmas and
+   the new default `-sigma 1.5` of `accelsearch`, the larger P, P-dot, and P-dotdot errors
+   from `prepfold`, and the new default `-endwidth 500` of `rednoise` and `realfft
+   -rednoise`.  Masked data from older versions can still contain
+   RFI (see the `rfifind` mask entry below).
  * **Raw data that start with dead data are clipped correctly, with a big warning.**  If
    the first blocks were constant (e.g. zeros, because the backend was not working yet),
    the running averages for clipping started from zeros or uninitialized memory.  Then up
