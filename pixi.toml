@@ -128,6 +128,7 @@ pytest tests/test_barycenter.py tests/test_binary_calcs.py \
   tests/test_z2n.py \
   tests/test_accelsearch_sigma.py \
   tests/test_prepfold_errors.py \
+  tests/test_prepfold_search.py \
   python/fftfit_src \
   && python tests/test_presto_python.py
 """, depends-on = [
