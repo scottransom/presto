@@ -29,7 +29,7 @@ typedef struct s_Cmdline Cmdline;
 typedef struct plotflags {
   int events;
   int nosearch;
-  int pdsearch;
+  int numderivs;   /* Derivatives searched: 0, 1 (p-dot), 2 (and p-dotdot) */
   int justprofs;
   int scaleparts;
   int allgrey;

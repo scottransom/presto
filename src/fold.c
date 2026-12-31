@@ -127,7 +127,7 @@ static void add_to_prof_sample(double *prof, double *buffer, int N,
 
 void fold_errors(double *prof, int proflen, double dt, double N,
                  double datavar, double p, double pd, double pdd,
-                 double *perr, double *pderr, double *pdderr, int pdsearch)
+                 double *perr, double *pderr, double *pdderr, int numderivs)
 /* Calculate estimates for the errors in period p-dot and    */
 /* p-dotdot using Middleditch's error formula.  The routine  */
 /* calculates the errors for each Fourier harmonic present   */
@@ -146,10 +146,11 @@ void fold_errors(double *prof, int proflen, double dt, double N,
 /*      'perr' is the returned period standard deviation     */
 /*      'pderr' is the returned p-dot standard deviation     */
 /*      'pdderr' is the returned p-dotdot standard deviation */
-/*      'pdsearch' is 1 if p-dot was searched too            */
+/*      'numderivs' is the number of derivatives that were   */
+/*         searched too: 0, 1 (p-dot), or 2 (and p-dotdot)  */
 {
     int ii, gotone = 0;
-    double T, pwr, norm, sigpow = 2.7, r2, r4, z2, sr2, sz2, errvar = 0.0;
+    double T, pwr, norm, sigpow = 2.7, r2, r4, z2, sr2, sz2, sw2, errvar = 0.0;
     double err, r, z, w, pwrfact = 0.0, pwrerr = 0.0, rerr, zerr, werr, dtmp;
     double rerrn = 0.0, zerrn = 0.0, werrn = 0.0, rerrd = 0.0, zerrd = 0.0, werrd =
         0.0;
@@ -251,20 +252,30 @@ void fold_errors(double *prof, int proflen, double dt, double N,
     r4 = r2 * r2;
     z2 = z * z;
     sz2 = zerr * zerr;
+    sw2 = werr * werr;
     dtmp = r * w - 3.0 * z2;
+
+    /* The errors so far are those of the average r (with z and w fixed),  */
+    /* the average z (with w fixed), and w.  But p, pd, and pdd are for    */
+    /* the start of the data, where the errors of the parameters that were */
+    /* searched together add.  With the phase in Legendre polynomials,     */
+    /* whose coefficients are independent, the variances at the start are  */
+    /*    r: sr2 + sz2 / 4 + sw2 / 30,  z: sz2 + 5/6 sw2,  w: 10/3 sw2     */
+    /* i.e. rerr is 4x (with z) or 10x (with z and w) larger than alone.   */
+
+    if (numderivs > 0)
+        sr2 += sz2 / 4.0;
+    if (numderivs > 1) {
+        sr2 += sw2 / 30.0;
+        sz2 += sw2 * 5.0 / 6.0;
+        sw2 *= 10.0 / 3.0;
+    }
 
     /* Convert the standard deviations to periods */
 
-    /* 'rerr' is the error of the frequency in the middle of the data, */
-    /* but 'p' is for the start:  r_start = r_mid - z / 2.  If p-dot   */
-    /* was searched as well, its error adds to that of the period.     */
-
-    if (pdsearch)
-        *perr = T * sqrt(sr2 + 0.25 * sz2) / r2;
-    else
-        *perr = T * rerr / r2;
+    *perr = T * sqrt(sr2) / r2;
     *pderr = sqrt(4.0 * z2 * sr2 / (r4 * r2) + sz2 / r4);
-    *pdderr = sqrt((werr * werr * r4 + 16 * z2 * sz2 * r2 +
+    *pdderr = sqrt((sw2 * r4 + 16 * z2 * sz2 * r2 +
                     4.0 * dtmp * dtmp * sr2) / (r4 * r4 * T * T));
 
     /* Free our FFT array */

@@ -238,9 +238,10 @@
  * **The period error from `prepfold` includes the p-dot error if both were searched.**
    The period is quoted for the start of the observation, but its error was the one for
    the middle, at a fixed p-dot.  With a p-dot search the quoted period errors are now
-   about 4 times larger.  Those of folds with a fixed p-dot (`-nopdsearch`, `-nosearch`,
-   `-timing`) do not change.  `fold_errors()` has a new argument.  New
-   `tests/test_prepfold_errors.py`.
+   about 4 times larger.  With `-searchpdd` the errors of p, p-dot, and p-dotdot are
+   about 10, 6, and 1.8 times larger than before.  Those of folds with a fixed p-dot
+   (`-nopdsearch`, `-nosearch`, `-timing`) do not change.  `fold_errors()` has a new
+   argument.  New `tests/test_prepfold_errors.py`.
  * **The `prepfold` search no longer shifts the period when it changes p-dot.**  The
    f-dot delay of each sub-integration was calculated for its start, but its profile
    belongs to its middle.  The search made up for that with a frequency offset of (drift

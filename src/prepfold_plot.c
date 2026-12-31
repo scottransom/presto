@@ -322,7 +322,7 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
     double N = 0.0, T, dofeff;
     double parttime, bestp, bestpd, bestpdd, *midtimes;
     double perr, pderr, pdderr;
-    int pdsearch;
+    int numderivs, pddsearched = 0;
     double pfold, pdfold, pddfold = 0.0;
     float ftmp, *ftmparr1, chifact, dt_per_bin;
     foldstats currentstats, beststats;
@@ -456,6 +456,10 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
             dfdd = switch_pfdotdot(pfold, pdfold, bestpdd) - search->fold.p3;
         for (ii = 0; ii < search->npart; ii++)
             pdd_delays[ii] = fdotdot2phasedelay(dfdd, midtimes[ii]);
+        /* The smallest step of a search is pdstep bins over the observation. */
+        /* Anything less comes from the conversions between f and p.          */
+        pddsearched = fabs(fdotdot2phasedelay(dfdd, T)) * search->proflen >
+            0.5 * search->pdstep;
 
         {                       /* Correct for and fold the best profile */
             double *tmp_profs, gmin = 1e100, gmax = -1e100;
@@ -625,17 +629,21 @@ void prepfold_plot(prepfoldinfo * search, plotflags * flags, int xwin, float *pp
 
     /* Calculate the errors in the pulsation quantities */
 
-    /* A .pfd file does not say if p-dot was searched, but it must */
-    /* have been if the best p-dot is not the one that was folded. */
-    pdsearch = flags->pdsearch || bestipd != (search->numpdots - 1) / 2;
+    /* A .pfd file does not say which derivatives were searched, but */
+    /* they must have been if the best is not the one that was folded. */
+    numderivs = flags->numderivs;
+    if (numderivs < 1 && bestipd != (search->numpdots - 1) / 2)
+        numderivs = 1;
+    if (numderivs < 2 && pddsearched)
+        numderivs = 2;
     if (search->tepoch != 0.0 || (search->tepoch == 0.0 && search->bary.p1 == 0.0))
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->topo.p1, search->topo.p2,
-                    search->topo.p3, &perr, &pderr, &pdderr, pdsearch);
+                    search->topo.p3, &perr, &pderr, &pdderr, numderivs);
     else
         fold_errors(dbestprof, search->proflen, search->dt, N,
                     beststats.data_var, search->bary.p1, search->bary.p2,
-                    search->bary.p3, &perr, &pderr, &pdderr, pdsearch);
+                    search->bary.p3, &perr, &pderr, &pdderr, numderivs);
     vect_free(dbestprof);
 
     write_bestprof(search, &beststats, bestprof, N, perr, pderr, pdderr, dofeff);

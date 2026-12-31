@@ -949,7 +949,9 @@ profile).
 The period is quoted for the start of the observation, where it is correlated
 with p-dot. So if you search both, the period error includes the contribution
 from the p-dot error, and it is about 4 times larger than for a fold where p-dot
-is fixed (`-nopdsearch`).
+is fixed (`-nopdsearch`). If you also search p-dotdot (`-searchpdd`), the period
+error is about 10 times larger, and the p-dot error about 6 times larger, than
+if the higher derivatives were known.
 
 De-reddening the time series data also helps as that makes the noise more like
 gaussian white noise (which the error derivations assumed).

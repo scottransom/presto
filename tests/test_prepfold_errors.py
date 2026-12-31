@@ -1,4 +1,4 @@
-"""The period error from prepfold must include the p-dot error if both were searched."""
+"""The errors from prepfold must include those of the derivatives that were searched too."""
 
 from __future__ import annotations
 
@@ -83,6 +83,17 @@ def test_p_and_pdot(data: Path) -> None:
     assert ferr == pytest.approx(FERR_BOTH, rel=0.25)
     assert ferr > 0.5 * fderr
     # show_pfd rewrites the .bestprof from the .pfd file
+    run(f"show_pfd -noxwin {best.name[:-len('.bestprof')]}", data)
+    assert errors(best) == pytest.approx((ferr, fderr), rel=1e-3)
+
+
+def test_p_pdot_and_pdotdot(data: Path) -> None:
+    """With p-dotdot free too, the errors of f and f-dot are 10x and 6x those alone."""
+    # The .pfd file shows that p-dotdot was searched only if that changed it
+    best = fold(data, f"-searchpdd -fdd {3.0 / T**3}")
+    ferr, fderr = errors(best)
+    assert ferr == pytest.approx(10 * FERR_PONLY, rel=0.25)
+    assert fderr == pytest.approx(6 * np.sqrt(360) / (2 * np.pi) / AMP, rel=0.25)
     run(f"show_pfd -noxwin {best.name[:-len('.bestprof')]}", data)
     assert errors(best) == pytest.approx((ferr, fderr), rel=1e-3)
 
