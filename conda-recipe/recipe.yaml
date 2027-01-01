@@ -50,12 +50,14 @@ requirements:
     - meson-python
     - numpy
     - fftw
-    # conda-forge's global pin is still gsl 2.7 while the gsl 2.8 migration is
-    # in flight, but tempo2 (a run dependency) has already been rebuilt against
-    # gsl 2.8.  Building against 2.7 would run_export gsl >=2.7,<2.8 and make
-    # presto-pulsar impossible to co-install with tempo2, so ask for 2.8 here.
-    # Drop this constraint once the global pin moves to 2.8.
-    - gsl >=2.8
+    # Keep this at the gsl minor version that tempo2 (a run dependency) is built
+    # against, currently 2.8: gsl's run_export pins the minor version, so any
+    # other gsl makes presto-pulsar impossible to co-install with tempo2.
+    # conda-forge's global pin is still 2.7 (the gsl 2.8 migration is in flight),
+    # so a bare "gsl" is too old, and an open-ended ">=2.8" picks up 2.9 or later
+    # (which broke the first 6.5.0 builds).  Once the global pin moves to 2.8,
+    # drop this constraint and let the pin and its migrations handle it.
+    - gsl 2.8.*
     - cfitsio
     - glib
     # ERFA, used for barycentering (run_exports pins it into run)
