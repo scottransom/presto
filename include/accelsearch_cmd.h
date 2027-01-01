@@ -14,7 +14,11 @@ typedef struct s_Cmdline {
   int ncpusP;
   int ncpus;
   int ncpusC;
-  /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit */
+  /***** -gpu: Search on this GPU (0 is the first;  -perfinfo lists them).  The CPU searches every place that the GPU points out again, so the candidates are the same as those of a standard (not in-memory) search on the CPU */
+  int gpuP;
+  int gpu;
+  int gpuC;
+  /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, the libpresto and FFTW libraries loaded, and the GPUs found.  With no input file, just print this and exit */
   int perfinfoP;
   /***** -lobin: The first Fourier frequency in the data file */
   int lobinP;

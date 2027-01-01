@@ -20,7 +20,7 @@ extern float calc_median_powers(fcomplex * amplitudes, int numamps);
 extern void zapbirds(double lobin, double hibin, long numbins, FILE * fftfile,
                      fcomplex * fft, int constamp);
 
-static void print_percent_complete(int current, int number, char *what, int reset)
+void print_percent_complete(int current, int number, char *what, int reset)
 {
     static int newper = 0, oldper = -1;
 
@@ -49,6 +49,7 @@ static void show_perfinfo(void)
 #else
     print_perfinfo(accel_simd_name(), -1);
 #endif
+    list_gpus();
 }
 
 int main(int argc, char *argv[])
@@ -78,6 +79,8 @@ int main(int argc, char *argv[])
 
     /* Parse the command line using the excellent program Clig */
 
+    /* accel_gpu_search() may need them again, and parseCmdline() changes argv */
+    char **args = g_strdupv(argv);
     cmd = parseCmdline(argc, argv);
 
     /* With no input file, -perfinfo just reports and exits */
@@ -212,6 +215,13 @@ int main(int argc, char *argv[])
 
         accel_make_plans(subharminfs, &obs);
 
+        /* The search below then starts where the GPU's ended:  usually there
+         * is nothing left, but everything if the GPU cannot do this search */
+        long firstblock = 0;
+        if (cmd->gpuP && numblocks > 0)
+            firstblock = accel_gpu_search(&cands, cmd->gpu, subharminfs, &obs, starts,
+                                          numblocks, args);
+
         if (obs.inmem) {
             /* First fill the full in-core F-Fdot plane with the fundamentals.
              * The low-frequency blocks go first: the first search block
@@ -251,39 +261,25 @@ int main(int argc, char *argv[])
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 1) ordered
 #endif
-            for (long blk = 0; blk < numblocks; blk++) {
+            for (long blk = firstblock; blk < numblocks; blk++) {
                 double startr = starts[blk];
                 double lastr = (startr + rstep) - ACCEL_DR;
-                ffdotpows *fundamental;
 
-                /* Search the fundamental */
-                if (obs.inmem)
-                    fundamental = ffdotplane_to_fund(startr, lastr, &subharminfs[0][0],
-                                                     &obs, ws, cmd->otheroptP);
-                else
-                    fundamental = subharm_fderivs_vol(1, 1, startr, lastr,
-                                                      &subharminfs[0][0], &obs, ws);
-                search_ffdotpows(fundamental, 1, &obs, ws);
+                if (obs.inmem) {
+                    ffdotpows *fundamental =
+                        ffdotplane_to_fund(startr, lastr, &subharminfs[0][0],
+                                           &obs, ws, cmd->otheroptP);
+                    search_ffdotpows(fundamental, 1, &obs, ws, NULL);
 
-                /* Search the subharmonics */
-                for (int stage = 1; stage < obs.numharmstages; stage++) {
-                    int harmtosum = 1 << stage;
-                    if (obs.inmem) {
+                    /* Search the subharmonics */
+                    for (int stage = 1; stage < obs.numharmstages; stage++) {
+                        int harmtosum = 1 << stage;
                         for (int harm = 1; harm < harmtosum; harm += 2)
                             inmem_add_subharm(fundamental, &obs, harmtosum, harm);
-                        search_ffdotpows(fundamental, harmtosum, &obs, ws);
-                    } else {
-                        /* Compute all of the stage's subharmonics, then add
-                         * them and search, row by row */
-                        ffdotpows *subharmonics[ACCEL_MAXSTAGESUBS];
-                        for (int harm = 1; harm < harmtosum; harm += 2)
-                            subharmonics[harm / 2] =
-                                subharm_fderivs_vol(harmtosum, harm, startr, lastr,
-                                                    &subharminfs[stage][harm - 1],
-                                                    &obs, ws);
-                        add_search_ffdotpows(fundamental, subharmonics, harmtosum,
-                                             &obs, ws);
+                        search_ffdotpows(fundamental, harmtosum, &obs, ws, NULL);
                     }
+                } else {
+                    search_block(NULL, startr, lastr, subharminfs, &obs, ws);
                 }
 #ifdef _OPENMP
 #pragma omp ordered

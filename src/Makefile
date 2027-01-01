@@ -195,8 +195,15 @@ mpiprepsubband.o: mpiprepsubband.c
 mpiprepsubband: mpiprepsubband_cmd.c mpiprepsubband_cmd.o mpiprepsubband_utils.o mpiprepsubband.o $(INSTRUMENTOBJS) libpresto
 	mpicc $(CLINKFLAGS) -o $(PRESTO)/bin/$@ mpiprepsubband_cmd.o mpiprepsubband_utils.o mpiprepsubband.o $(INSTRUMENTOBJS) $(PRESTOLINK) -lcfitsio -lm
 
-accelsearch: accelsearch_cmd.c accelsearch_cmd.o accel_utils.o accel_gather.o accelsearch.o zapping.o libpresto
-	$(CC) $(CLINKFLAGS) $(OMPFLAGS) -o $(PRESTO)/bin/$@ accelsearch_cmd.o accel_utils.o accel_gather.o accelsearch.o zapping.o $(PRESTOLINK) $(GLIBLINK) -lm
+# For accelsearch -gpu, get wgpu-native (see INSTALL.md) and uncomment these:
+#WGPU = /path/to/wgpu-native
+#GPUFLAGS = -DUSE_WEBGPU -I$(WGPU)/include
+#GPULINK = -L$(WGPU)/lib -Wl,-rpath,$(WGPU)/lib -lwgpu_native
+accel_gpu.o: accel_gpu.c
+	$(CC) $(CFLAGS) $(GPUFLAGS) -c -o $@ $<
+
+accelsearch: accelsearch_cmd.c accelsearch_cmd.o accel_utils.o accel_gather.o accel_gpu.o accelsearch.o zapping.o libpresto
+	$(CC) $(CLINKFLAGS) $(OMPFLAGS) -o $(PRESTO)/bin/$@ accelsearch_cmd.o accel_utils.o accel_gather.o accel_gpu.o accelsearch.o zapping.o $(PRESTOLINK) $(GPULINK) $(GLIBLINK) -lm
 
 CSOBJS = cs_interp.o cs_metric.o cs_chunk.o cs_search.o
 

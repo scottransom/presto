@@ -1,0 +1,2 @@
+option('gpu', type: 'feature', value: 'auto',
+  description: 'accelsearch -gpu, with wgpu-native (WebGPU: NVIDIA, AMD, Intel and Apple GPUs)')

@@ -37,6 +37,41 @@ omp = dependency('openmp', required: false)
 mpi = dependency('mpi', language: 'c', required: false,
   not_found_message: 'MPI not found. Skipping mpiprepsubband build.')
 
+# For accelsearch -gpu:  wgpu-native (see INSTALL.md).  PRESTO builds without
+# it, and -gpu then says so.
+webgpu = cc.find_library('wgpu_native', required: get_option('gpu'))
+if webgpu.found() and not cc.links('''
+#include <stddef.h>
+#include <stdint.h>
+#if __has_include(<webgpu/webgpu.h>)
+#include <webgpu/webgpu.h>
+#else
+#include <webgpu.h>
+#endif
+extern uint32_t wgpuGetVersion(void);
+extern size_t wgpuInstanceEnumerateAdapters(WGPUInstance instance,
+                                            const void *options,
+                                            WGPUAdapter *adapters);
+int main(void)
+{
+    WGPULimits limits = WGPU_LIMITS_INIT;
+    WGPUStringView view = { "", WGPU_STRLEN };
+    WGPUInstance instance = wgpuCreateInstance(NULL);
+    wgpuInstanceProcessEvents(instance);
+    return view.length == 0 || limits.maxBufferSize == wgpuGetVersion() ||
+        wgpuInstanceEnumerateAdapters(instance, NULL, NULL) == 0;
+}
+''', name: 'wgpu-native has a recent webgpu.h', dependencies: webgpu)
+  if get_option('gpu').enabled()
+    error('wgpu-native is too old, or its header webgpu.h is missing.')
+  endif
+  webgpu = dependency('', required: false)
+endif
+webgpu_args = webgpu.found() ? ['-DUSE_WEBGPU'] : []
+if not webgpu.found()
+  message('Building accelsearch without GPU support (see INSTALL.md).')
+endif
+
 libm = cc.find_library('m', required: false)
 # dladdr(), for -perfinfo's library paths (in libc since glibc 2.34; -ldl before)
 dl = dependency('dl', required: false)

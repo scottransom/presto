@@ -152,6 +152,9 @@ void output_harmonics(GSList *list, accelobs *obs, infodata *idata);
 void free_accelcand(gpointer data, gpointer user_data);
 void print_accelcand(gpointer data, gpointer user_data);
 fcomplex *get_fourier_amplitudes(long long lobin, int numbins, accelobs *obs);
+int block_normalized(const accelobs *obs);
+void get_normalized_amplitudes(long long lobin, int numdata, accelobs *obs,
+                               float *powers, fcomplex *data);
 void accel_make_plans(subharminfo **shis, accelobs *obs);
 void accel_free_plans(void);
 accelwork *create_accelwork(subharminfo **shis, accelobs *obs);
@@ -171,8 +174,21 @@ void inmem_add_ffdotpows_trans(ffdotpows *fundamental, accelobs *obs,
 void free_ffdotpows(ffdotpows *ffd);
 /* Most subharmonics in one harmonic-summing stage (numharm is at most 32) */
 #define ACCEL_MAXSTAGESUBS 16
-void add_search_ffdotpows(ffdotpows *fundamental, ffdotpows **subharmonics,
-                          int numharm, accelobs *obs, accelwork *ws);
+int subharm_row(int numharm, int harmnum, int ii, int jj,
+                const subharminfo *shi, const accelobs *obs);
+void search_block(const signed char *top, double fullrlo, double fullrhi,
+                  subharminfo **shis, accelobs *obs, accelwork *ws);
+const accelhit *take_accelhits(accelwork *ws, int *numhits);
+
+/* accel_gpu.c */
+
+long accel_gpu_search(GSList **cands, int gpunum, subharminfo **shis, accelobs *obs,
+                      const double *starts, long numblocks, char **argv);
+void list_gpus(void);
+
+/* accelsearch.c */
+
+void print_percent_complete(int current, int number, char *what, int reset);
 
 /* accel_gather.c */
 
@@ -185,7 +201,7 @@ void add_gathered_row(float *restrict out, const float *restrict in,
                       const int *restrict rinds, int n);
 const char *accel_simd_name(void);
 int accel_gather_kernels(const char **names, accel_gather_fn *fns, int maxnum);
-void search_ffdotpows(ffdotpows *ffdot, int numharm, accelobs *obs,
-                      accelwork *ws);
+void search_ffdotpows(ffdotpows *ffdot, int numharm, accelobs *obs, accelwork *ws,
+                      const unsigned char *need);
 GSList *insert_accelhits(GSList *cands, accelwork *ws, accelobs *obs);
 void free_accelobs(accelobs *obs);
