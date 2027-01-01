@@ -51,8 +51,8 @@ libpresto = library(
 INSTRUMENTOBJS= ['backend_common.c', 'psrfits.c', 'sigproc_fb.c', 'zerodm.c', 'flatten.c']
 PLOT2DOBJS = ['powerplot.c', 'xyline.c']
 
-executable('accelsearch', 'accelsearch.c', 'accelsearch_cmd.c', 'accel_utils.c', 'accel_gather.c', 'zapping.c',
-    dependencies: [glib, fftw, gsl, libm, omp], c_args: '-DUSEMMAP',
+executable('accelsearch', 'accelsearch.c', 'accelsearch_cmd.c', 'accel_utils.c', 'accel_gather.c', 'accel_gpu.c', 'zapping.c',
+    dependencies: [glib, fftw, gsl, libm, omp, webgpu], c_args: ['-DUSEMMAP'] + webgpu_args,
     include_directories: inc, link_with: libpresto, install: true, install_rpath: presto_rpath)
 
 # Checks every version of accelsearch's harmonic-sum gather against the

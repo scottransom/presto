@@ -25,7 +25,11 @@ static Cmdline cmd = {
     /* ncpusP = */ 1,
     /* ncpus = */ 1,
     /* ncpusC = */ 1,
-    /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit */
+    /***** -gpu: Search on this GPU (0 is the first;  -perfinfo lists them).  The CPU searches every place that the GPU points out again, so the candidates are the same as those of a standard (not in-memory) search on the CPU */
+    /* gpuP = */ 0,
+    /* gpu = */ 0,
+    /* gpuC = */ 0,
+    /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, the libpresto and FFTW libraries loaded, and the GPUs found.  With no input file, just print this and exit */
     /* perfinfoP = */ 0,
     /***** -lobin: The first Fourier frequency in the data file */
     /* lobinP = */ 1,
@@ -381,7 +385,19 @@ void showOptionValues(void)
         }
     }
 
-    /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit */
+    /***** -gpu: Search on this GPU (0 is the first;  -perfinfo lists them).  The CPU searches every place that the GPU points out again, so the candidates are the same as those of a standard (not in-memory) search on the CPU */
+    if (!cmd.gpuP) {
+        printf("-gpu not found.\n");
+    } else {
+        printf("-gpu found:\n");
+        if (!cmd.gpuC) {
+            printf("  no values\n");
+        } else {
+            printf("  value = `%d'\n", cmd.gpu);
+        }
+    }
+
+    /***** -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, the libpresto and FFTW libraries loaded, and the GPUs found.  With no input file, just print this and exit */
     if (!cmd.perfinfoP) {
         printf("-perfinfo not found.\n");
     } else {
@@ -590,12 +606,14 @@ void showOptionValues(void)
 
 void usage(void)
 {
-    fputs("   [-ncpus ncpus] [-perfinfo] [-lobin lobin] [-numharm numharm] [-zmax zmax] [-wmax wmax] [-sigma sigma] [-rlo rlo] [-rhi rhi] [-flo flo] [-fhi fhi] [-inmem] [-photon] [-median] [-locpow] [-nonorm] [-zaplist zaplist] [-baryv baryv] [-otheropt] [-noharmpolish] [-noharmremove] [--] [infile ...]\n", stderr);
+    fputs("   [-ncpus ncpus] [-gpu gpu] [-perfinfo] [-lobin lobin] [-numharm numharm] [-zmax zmax] [-wmax wmax] [-sigma sigma] [-rlo rlo] [-rhi rhi] [-flo flo] [-fhi fhi] [-inmem] [-photon] [-median] [-locpow] [-nonorm] [-zaplist zaplist] [-baryv baryv] [-otheropt] [-noharmpolish] [-noharmremove] [--] [infile ...]\n", stderr);
     fputs("      Search an FFT or short time series for pulsars using a Fourier domain acceleration search with harmonic summing.\n", stderr);
     fputs("           -ncpus: Number of processors to use with OpenMP\n", stderr);
     fputs("                   1 int value between 1 and oo\n", stderr);
     fputs("                   default: `1'\n", stderr);
-    fputs("        -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, and the libpresto and FFTW libraries loaded.  With no input file, just print this and exit\n", stderr);
+    fputs("             -gpu: Search on this GPU (0 is the first;  -perfinfo lists them).  The CPU searches every place that the GPU points out again, so the candidates are the same as those of a standard (not in-memory) search on the CPU\n", stderr);
+    fputs("                   1 int value between 0 and 31\n", stderr);
+    fputs("        -perfinfo: Print what decides the speed: CPU, SIMD kernels used, compiler and build target, OpenMP threads, the FFTW version and wisdom, the libpresto and FFTW libraries loaded, and the GPUs found.  With no input file, just print this and exit\n", stderr);
     fputs("           -lobin: The first Fourier frequency in the data file\n", stderr);
     fputs("                   1 int value between 0 and oo\n", stderr);
     fputs("                   default: `0'\n", stderr);
@@ -635,7 +653,7 @@ void usage(void)
     fputs("    -noharmremove: Do not remove harmonically related candidates (never removed for numharm = 1)\n", stderr);
     fputs("           infile: Input file name(s) of the floating point .fft or .[s]dat file(s).  '.inf' file(s) of the same name must also exist\n", stderr);
     fputs("                   0...16384 values\n", stderr);
-    fputs("  CLI code generated: 31Dec26\n", stderr);
+    fputs("  CLI code generated: 01Jan27\n", stderr);
     fputs("  ", stderr);
     exit(EXIT_FAILURE);
 }
@@ -662,6 +680,16 @@ Cmdline *parseCmdline(int argc, char **argv)
             i = getIntOpt(argc, argv, i, &cmd.ncpus, 1);
             cmd.ncpusC = i - keep;
             checkIntHigher("-ncpus", &cmd.ncpus, cmd.ncpusC, 1);
+            continue;
+        }
+
+        if (0 == strcmp("-gpu", argv[i])) {
+            int keep = i;
+            cmd.gpuP = 1;
+            i = getIntOpt(argc, argv, i, &cmd.gpu, 1);
+            cmd.gpuC = i - keep;
+            checkIntLower("-gpu", &cmd.gpu, cmd.gpuC, 31);
+            checkIntHigher("-gpu", &cmd.gpu, cmd.gpuC, 0);
             continue;
         }
 

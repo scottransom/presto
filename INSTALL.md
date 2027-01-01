@@ -144,6 +144,23 @@ to press RETURN between pages), and so is running and fitting the default profil
 
 If you want slightly faster FFT calls, just run the installed `makewisdom`. By default it uses `FFTW_MEASURE` and skips the largest FFT sizes, so it finishes in a few seconds; add `-patient` to instead use `FFTW_PATIENT` over the full set of sizes for higher-quality (but much slower, ~10-20 min) wisdom. It writes `fftw_wisdom.txt` straight into `{prefix}/share/presto` (or `$PRESTO/lib` if you have `PRESTO` set), which is where PRESTO looks for it at runtime — no manual copying needed. You can pass an explicit output path as an argument to override the destination. Rerun it whenever you update PRESTO or FFTW: `makewisdom -check` says whether the existing wisdom still covers the FFTs `accelsearch` makes (and whether FFTW accepts it at all).
 
+**Searching on a GPU (optional):** `accelsearch -gpu 0` searches on the first GPU, and finds
+exactly the candidates of a standard (not in-memory) search on the CPU. Short searches, which
+are in-memory without `-gpu`, take less than a second anyway and gain little. It needs
+[wgpu-native](https://github.com/gfx-rs/wgpu-native) 29 or later, a library that runs on
+NVIDIA, AMD, Intel and Apple GPUs through the Vulkan driver that comes with the card (or
+Metal on a Mac); no CUDA or other toolkit is necessary. Download a release, unpack it
+(e.g. in `/path/to/wgpu`), and tell meson where it is:
+
+    CPPFLAGS=-I/path/to/wgpu/include LDFLAGS="-L/path/to/wgpu/lib -Wl,-rpath,/path/to/wgpu/lib" \
+        meson setup build --prefix=...
+
+Some of conda-forge's `wgpu-native` packages contain an older version whatever their number
+says; `accelsearch -perfinfo` then says that it is too old. Meson uses the
+library if it finds it; `-Dgpu=enabled` makes it an error not to, and `-Dgpu=disabled` leaves
+it out. Then `accelsearch -perfinfo` lists the GPUs that `-gpu` can use. Very large `-zmax` or
+`-wmax` do not fit on a GPU; `accelsearch` then says so and searches on the CPU.
+
 **Optimization flags:** the default `buildtype=debugoptimized` (`-O2` plus `-g`) is a good
 choice, and switching to `buildtype=release` (`-O3`, no `-g`) is *not* worth it — it makes no
 measurable difference to run times, and the debug symbols cost nothing at runtime while making

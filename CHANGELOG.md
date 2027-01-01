@@ -1,4 +1,20 @@
 ## Development (unreleased, since v6.5.0):
+ * **`accelsearch` can search on a GPU**, with the new option `-gpu N`.  On an integrated
+   GPU a search with `-zmax 200 -numharm 8` takes 1.3 s rather than 19.0 s with one thread
+   of the CPU next to it, and one with `-zmax 50 -wmax 200 -numharm 8` takes 4.0 s rather
+   than 75 s.  With 8 searches at once, on 8 cores or on that GPU, the GPU does about 3x as
+   many per hour.
+   The candidate files are the same as those of a standard (not in-memory) search on the
+   CPU, byte for byte:  the GPU only points out where some power may be above the
+   threshold, with a margin for its rounding errors, and the CPU searches those places
+   again.  (As for any two searches, that takes FFTW wisdom from `makewisdom`.  Without it
+   FFTW can choose other FFTs in every run, and last digits change.)  It needs the library
+   wgpu-native (see `INSTALL.md`), which runs on NVIDIA, AMD, Intel and Apple GPUs.
+   PRESTO still builds without it.
+   `accelsearch -perfinfo` lists the GPUs.  Searches with `-gpu` are never in-memory, as
+   short searches without `-wmax` are by default.  In-memory searches round the
+   subharmonics' frequencies differently, so their sigmas can differ by several percent and
+   weak candidates can come and go.  New `tests/test_accel_gpu.py`.
 
 ## Version 6.5.0:
  * **A bug-fix release**, with many fixes from GitHub user iWhyDuck.  Most of the bugs are

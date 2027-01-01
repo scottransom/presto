@@ -1256,28 +1256,22 @@ static ffdotpows *ffdot_geometry(int numharm, int harmnum, double fullrlo,
     return ffdot;
 }
 
-ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
-                               double fullrlo, double fullrhi,
-                               subharminfo *shi, accelobs *obs, accelwork *ws)
-/* Compute the f-fdot plane (or f-fdot-fdotdot volume) of subharmonic   */
-/* harmnum/numharm for the block from fullrlo to fullrhi.  The result   */
-/* lives in ws and is overwritten by the next call (the fundamental by  */
-/* the next fundamental, a subharmonic by the next subharmonic).        */
-/* Single-threaded: the search runs blocks in parallel.                 */
+int block_normalized(const accelobs *obs)
+/* Whether the normalization of an amplitude depends on the block it is in: */
+/* see get_normalized_amplitudes()                                          */
+{
+    return !(obs->nph > 0.0 || obs->norm_type == 2);
+}
+
+
+void get_normalized_amplitudes(long long lobin, int numdata, accelobs *obs,
+                               float *powers, fcomplex *data)
+/* Fill data with the numdata Fourier amplitudes from bin lobin on,      */
+/* normalized as the user asked.  powers is scratch space for numdata    */
+/* floats (only the block normalizations use it).                         */
 {
     float powargr, powargi;
-    ffdotpows *ffdot = ffdot_geometry(numharm, harmnum, fullrlo, fullrhi,
-                                      shi, obs, ws);
-    const int plan = accel_plan_index(shi->kern[0][0].fftlen);
 
-    /* Determine the largest kernel halfwidth needed to analyze the current subharmonic */
-    /* Verified numerically that, as long as we have symmetric z's and w's, */
-    /* shi->kern[0][0].kern_half_width is the maximal halfwidth over the range of w's and z's */
-    int binoffset = shi->kern[0][0].kern_half_width;
-    int fftlen = shi->kern[0][0].fftlen;
-    long long lobin = ffdot->rlo - binoffset;
-    int numdata = fftlen / ACCEL_NUMBETWEEN;
-    fcomplex *data = ws->data;
     fill_fourier_amplitudes(lobin, numdata, obs, data);
 
     // Normalize the Fourier amplitudes
@@ -1292,7 +1286,6 @@ ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
         // -nonorm: the powers are already normalized (e.g. by rednoise)
     } else if (obs->norm_type == 0) {
         // default block median normalization
-        float *powers = ws->normpows;
         for (int ii = 0; ii < numdata; ii++) {
             powers[ii] = POWER(data[ii].r, data[ii].i);
         }
@@ -1303,7 +1296,7 @@ ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
         }
     } else {
         // optional running double-tophat local-power normalization
-        float *powers = ws->normpows, *loc_powers;
+        float *loc_powers;
         for (int ii = 0; ii < numdata; ii++) {
             powers[ii] = POWER(data[ii].r, data[ii].i);
         }
@@ -1319,6 +1312,28 @@ ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
         }
         vect_free(loc_powers);
     }
+}
+
+
+static ffdotpows *subharm_fderivs_rows(int numharm, int harmnum,
+                                       double fullrlo, double fullrhi,
+                                       subharminfo *shi, accelobs *obs,
+                                       accelwork *ws, const unsigned char *need)
+/* subharm_fderivs_vol(), but if need is not NULL, compute only the (w, z) */
+/* rows ii, jj where need[ii * numkern_zdim + jj] is set.                  */
+{
+    ffdotpows *ffdot = ffdot_geometry(numharm, harmnum, fullrlo, fullrhi,
+                                      shi, obs, ws);
+    const int plan = accel_plan_index(shi->kern[0][0].fftlen);
+
+    /* Determine the largest kernel halfwidth needed to analyze the current subharmonic */
+    /* Verified numerically that, as long as we have symmetric z's and w's, */
+    /* shi->kern[0][0].kern_half_width is the maximal halfwidth over the range of w's and z's */
+    int binoffset = shi->kern[0][0].kern_half_width;
+    int fftlen = shi->kern[0][0].fftlen;
+    fcomplex *data = ws->data;
+    get_normalized_amplitudes(ffdot->rlo - binoffset, fftlen / ACCEL_NUMBETWEEN,
+                              obs, ws->normpows, data);
 
     // Prep, spread, and FFT the data
     fcomplex *pdata = ws->pdata;
@@ -1336,6 +1351,8 @@ ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
 
         for (int ii = 0; ii < ffdot->numws; ii++) {
             for (int jj = 0; jj < ffdot->numzs; jj++) {
+                if (need && !need[ii * ffdot->numzs + jj])
+                    continue;
                 float *fkern = (float *) shi->kern[ii][jj].data;
                 float *fpdata = (float *) pdata;
                 float *fdata = (float *) tmpdat;
@@ -1376,6 +1393,20 @@ ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
         }
     }
     return ffdot;
+}
+
+
+ffdotpows *subharm_fderivs_vol(int numharm, int harmnum,
+                               double fullrlo, double fullrhi,
+                               subharminfo *shi, accelobs *obs, accelwork *ws)
+/* Compute the f-fdot plane (or f-fdot-fdotdot volume) of subharmonic   */
+/* harmnum/numharm for the block from fullrlo to fullrhi.  The result   */
+/* lives in ws and is overwritten by the next call (the fundamental by  */
+/* the next fundamental, a subharmonic by the next subharmonic).        */
+/* Single-threaded: the search runs blocks in parallel.                 */
+{
+    return subharm_fderivs_rows(numharm, harmnum, fullrlo, fullrhi,
+                                shi, obs, ws, NULL);
 }
 
 ffdotpows *ffdotplane_to_fund(double fullrlo, double fullrhi, subharminfo *shi,
@@ -1599,34 +1630,39 @@ static void record_row_hits(const ffdotpows *ffdot, int ii, int jj, int numharm,
 }
 
 
-void search_ffdotpows(ffdotpows *ffdot, int numharm, accelobs *obs, accelwork *ws)
+void search_ffdotpows(ffdotpows *ffdot, int numharm, accelobs *obs, accelwork *ws,
+                      const unsigned char *need)
 /* Append every power in ffdot above the stage's power cutoff to ws's    */
 /* hits, in (w, z, r) order.  Almost no power passes, so a vectorized    */
 /* pass first counts the hits in each (w, z) row, and only the rows with */
 /* hits go through the scalar code.  insert_accelhits() then adds the    */
-/* hits to the candidate list.                                           */
+/* hits to the candidate list.  If need is not NULL, search only the     */
+/* (w, z) rows ii, jj where need[ii * numzs + jj] is set.                */
 {
     const float powcut = obs->powcut[twon_to_index(numharm)];
 
     for (int ii = 0; ii < ffdot->numws; ii++)
         for (int jj = 0; jj < ffdot->numzs; jj++)
-            if (count_row_hits(ffdot->powers[ii][jj], ffdot->numrs, powcut))
+            if ((!need || need[ii * ffdot->numzs + jj]) &&
+                count_row_hits(ffdot->powers[ii][jj], ffdot->numrs, powcut))
                 record_row_hits(ffdot, ii, jj, numharm, obs, ws);
 }
 
 
-void add_search_ffdotpows(ffdotpows *fundamental, ffdotpows **subharmonics,
-                          int numharm, accelobs *obs, accelwork *ws)
+static void add_search_ffdotpows(ffdotpows *fundamental, ffdotpows **subharmonics,
+                                 int numharm, accelobs *obs, accelwork *ws,
+                                 const signed char *top)
 /* One harmonic-summing stage: add subharmonics[k], harmonic 2k+1 of     */
 /* numharm (numharm / 2 of them), to the fundamental, then search it as   */
 /* search_ffdotpows() does.  Row by row, so each row of the fundamental  */
 /* takes all the adds and the threshold scan while it is in L1 cache.    */
 /* The harmonics are added in the same order as one add per harmonic    */
-/* would, so the sums are identical.                                     */
+/* would, so the sums are identical.  For top see search_block().        */
 {
+    const int stage = twon_to_index(numharm);
     const int numsubs = numharm / 2;
     const int numrs = fundamental->numrs, numzs = fundamental->numzs;
-    const float powcut = obs->powcut[twon_to_index(numharm)];
+    const float powcut = obs->powcut[stage];
     int winds[ACCEL_MAXSTAGESUBS];
 
     if (numsubs > ACCEL_MAXSTAGESUBS) {
@@ -1641,6 +1677,8 @@ void add_search_ffdotpows(ffdotpows *fundamental, ffdotpows **subharmonics,
             winds[ss] = index_from_w(subw, subharmonics[ss]->wlo);
         }
         for (int jj = 0; jj < numzs; jj++) {
+            if (top && top[ii * numzs + jj] < stage)
+                continue;
             float *outpows = fundamental->powers[ii][jj];
             for (int ss = 0; ss < numsubs; ss++) {
                 const ffdotpows *sub = subharmonics[ss];
@@ -1651,6 +1689,82 @@ void add_search_ffdotpows(ffdotpows *fundamental, ffdotpows **subharmonics,
                 record_row_hits(fundamental, ii, jj, numharm, obs, ws);
         }
     }
+}
+
+
+int subharm_row(int numharm, int harmnum, int ii, int jj,
+                const subharminfo *shi, const accelobs *obs)
+/* The row of subharmonic harmnum/numharm that is added to row ii, jj  */
+/* (w, z) of the fundamental, counted as iw * numkern_zdim + iz:  the  */
+/* same one as add_search_ffdotpows() finds through winds and zinds.    */
+{
+    const double harm_fract = (double) harmnum / (double) numharm;
+    const int subz = calc_required_z(harm_fract, obs->zlo + jj * (double) ACCEL_DZ);
+    const int subw = calc_required_w(harm_fract, obs->wlo + ii * (double) ACCEL_DW);
+    const int iz = index_from_z(subz, calc_required_z(harm_fract, obs->zlo));
+    const int iw = index_from_w(subw, calc_required_w(harm_fract, obs->wlo));
+
+    return iw * shi->numkern_zdim + iz;
+}
+
+
+void search_block(const signed char *top, double fullrlo, double fullrhi,
+                  subharminfo **shis, accelobs *obs, accelwork *ws)
+/* Search the block from fullrlo to fullrhi in the standard (not the       */
+/* in-memory) mode, and append the hits to ws's.  If top is not NULL,      */
+/* search only row ii, jj (w, z) up to stage top[ii * numz + jj] of the    */
+/* harmonic summing, or not at all if that is negative.  GPU searches use  */
+/* that:  if the rows and stages left out have no power above a cutoff,    */
+/* the hits are the same, and in the same order, as without top.           */
+{
+    subharminfo *fund = &shis[0][0];
+    const int numzs = fund->numkern_zdim, numws = fund->numkern_wdim;
+    const int numrows = numws * numzs;
+    int laststage = obs->numharmstages - 1;
+    unsigned char *need = NULL;         /* the rows to compute, or NULL for all */
+    ffdotpows *fundamental, *subharmonics[ACCEL_MAXSTAGESUBS];
+
+    if (top) {
+        need = (unsigned char *) malloc(numrows);
+        laststage = 0;
+        for (int ii = 0; ii < numrows; ii++) {
+            need[ii] = (top[ii] >= 0);
+            laststage = MAX(laststage, top[ii]);
+        }
+    }
+    fundamental = subharm_fderivs_rows(1, 1, fullrlo, fullrhi, fund, obs, ws, need);
+    search_ffdotpows(fundamental, 1, obs, ws, need);
+
+    for (int stage = 1; stage <= laststage; stage++) {
+        const int harmtosum = index_to_twon(stage);
+
+        /* Compute all of the stage's subharmonics, then add them and search,
+         * row by row */
+        for (int harm = 1; harm < harmtosum; harm += 2) {
+            subharminfo *shi = &shis[stage][harm - 1];
+            if (top) {
+                /* The subharmonic has at most as many rows as the fundamental */
+                memset(need, 0, numrows);
+                for (int ii = 0; ii < numrows; ii++)
+                    if (top[ii] >= stage)
+                        need[subharm_row(harmtosum, harm, ii / numzs, ii % numzs,
+                                         shi, obs)] = 1;
+            }
+            subharmonics[harm / 2] = subharm_fderivs_rows(harmtosum, harm, fullrlo,
+                                                          fullrhi, shi, obs, ws, need);
+        }
+        add_search_ffdotpows(fundamental, subharmonics, harmtosum, obs, ws, top);
+    }
+    free(need);
+}
+
+
+const accelhit *take_accelhits(accelwork *ws, int *numhits)
+/* ws's hits, which the next search with ws overwrites */
+{
+    *numhits = ws->numhits;
+    ws->numhits = 0;
+    return ws->hits;
 }
 
 
@@ -2116,12 +2230,18 @@ void create_accelobs(accelobs *obs, infodata *idata, Cmdline *cmd, int usemmap)
             printf("Full f-fdot plane would need %.2f GB: ", (float) memuse / gb);
         }
 
-        if (!cmd->wmaxP && (memuse < MAXRAMUSE || cmd->inmemP)) {
+        /* GPU searches always use the standard mode, and so does the CPU when
+         * it takes over from a GPU, so that the candidates do not depend on that */
+        const int wantinmem = !cmd->wmaxP && (memuse < MAXRAMUSE || cmd->inmemP);
+        if (wantinmem && !cmd->gpuP) {
             printf("using in-memory accelsearch.\n\n");
             obs->inmem = 1;
             obs->ffdotplane = gen_fvect(memuse / sizeof(float));
         } else {
             printf("using standard accelsearch.\n\n");
+            if (wantinmem)
+                printf("Note:  without -gpu this search would be in-memory, and that sums\n"
+                       "  slightly different powers.  So its candidates can differ.\n\n");
             obs->inmem = 0;
             obs->ffdotplane = NULL;
         }
